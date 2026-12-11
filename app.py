@@ -458,3 +458,43 @@ fig_profit.update_layout(
 )
 
 st.plotly_chart(fig_profit, use_container_width=True)
+st.write("")
+st.markdown("### 🧭 LEITURA OPERACIONAL DINAMICA — O QUE ESPERAR DO IFNC")
+
+# Analisa automaticamente o regime atual para gerar o diagnostico do pregão
+regime_atual = "ESTABILIZADOR (Long Gamma)" if net_gex >= 0 else "ACELERADOR (Short Gamma)"
+vies_fluxo = "COMPRADOR (DEX Positivo)" if net_dex >= 0 else "VENDEDOR (DEX Negativo)"
+dist_cw = cw_pts - int(ifnc_ref)
+dist_pw = int(ifnc_ref) - pw_pts
+
+c_alta, c_baixa, c_virada = st.columns(3)
+
+with c_alta:
+    st.markdown(f"""
+    <div class="legend-box" style="border: 1px solid #00E676;">
+        <b style="color:#00E676; font-size:0.95rem;">▲ CENARIO DE ALTA (Rumo a {cw_pts:,} pts)</b><br><br>
+        • <b>Alvo / Resistencia (Call Wall):</b> <b>{cw_pts:,} pts</b> (+{dist_cw:,} pts do atual).<br>
+        • <b>Comportamento Esperado:</b> Como o regime esta <b>{regime_atual}</b>, ao se aproximar de <b>{cw_pts:,} pts</b> os Market Makers tendem a <b>vender acoes dos bancos</b> para travar o hedge, gerando exaustao e defesa institucional.<br>
+        • <b>Gatilho de Rompimento (Gamma Squeeze):</b> Se romper e fechar acima de <b>{cw_pts:,} pts</b> com aumento de <i>CALL Vol/OI</i>, os dealers sao forcados a recomprar delta, acelerando a alta para a borda superior do cone (<b>{banda_sup:,} pts</b>).
+    </div>
+    """.replace(",", "."), unsafe_allow_html=True)
+
+with c_baixa:
+    st.markdown(f"""
+    <div class="legend-box" style="border: 1px solid #FF1744;">
+        <b style="color:#FF1744; font-size:0.95rem;">▼ CENARIO DE BAIXA (Rumo a {pw_pts:,} pts)</b><br><br>
+        • <b>Suporte Principal (Put Wall):</b> <b>{pw_pts:,} pts</b> (-{dist_pw:,} pts do atual).<br>
+        • <b>Comportamento Esperado:</b> Enquanto o IFNC trabalhar acima de <b>{gf_pts:,} pts</b> (Gamma Flip), quedas ate <b>{pw_pts:,} pts</b> encontram <b>recompra passiva dos dealers</b>, favorecendo repiques tecnicos nos bancos.<br>
+        • <b>Risco de Aceleracao:</b> Se perder <b>{pw_pts:,} pts</b> com fluxo vendedor (DEX laranja dominante), o hedge se inverte e a queda ganha velocidade rumo a minima projetada (<b>{banda_inf:,} pts</b>).
+    </div>
+    """.replace(",", "."), unsafe_allow_html=True)
+
+with c_virada:
+    st.markdown(f"""
+    <div class="legend-box" style="border: 1px solid #00E5FF;">
+        <b style="color:#00E5FF; font-size:0.95rem;">⚡ PONTO DE VIRADA & VOLATILIDADE</b><br><br>
+        • <b>Gamma Flip ({gf_pts:,} pts):</b> Linha divisoria do mercado. Acima dela, o mercado absorve choques e lateraliza; abaixo dela, a volatilidade expande e os movimentos ficam direcionais.<br>
+        • <b>Vies Atual do Painel:</b> Fluxo <b>{vies_fluxo}</b> dentro do cone esperado de <b>{banda_inf:,} a {banda_sup:,} pts</b>.<br>
+        • <b>Efeito Vanna (Noticiario/Juros):</b> Se o DI futuro subir e a IV dos bancos disparar, observe a coluna <i>Vanna</i>: barras vermelhas indicam pressao extra de venda automatica no indice.
+    </div>
+    """.replace(",", "."), unsafe_allow_html=True)
