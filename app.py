@@ -513,7 +513,7 @@ fator_conv = (win_atual / ifnc_ref) if "WIN" in ativo_profit else 1.0
 p_cw = int(round(cw_pts * fator_conv))
 p_pw = int(round(pw_pts * fator_conv))
 p_gf = int(round(gf_pts * fator_conv))
-p_mp = int(round(mp_pts * fator_conv))
+p_mp = int(round(ifnc_ref * fator_conv))
 p_sup = int(round(banda_sup * fator_conv))
 p_inf = int(round(banda_inf * fator_conv))
 regime_str = "LONG GAMMA (REJEICAO)" if net_gex >= 0 else "SHORT GAMMA (ACELERACAO)"
