@@ -488,11 +488,24 @@ for ativo_nome in ("ITUB4", "B3SA3", "BBDC4", "BPAC11", "BBAS3", "BBSE3"):
     cw_a = int(round((sub_c.idxmax() if not sub_c.empty else ifnc_ref) * fator_conv))
     pw_a = int(round((sub_p.idxmin() if not sub_p.empty else ifnc_ref) * fator_conv))
 
-    niveis_inputs.append(f"  {ativo_nome}_Call({cw_a});\n  {ativo_nome}_Put({pw_a});")
-    niveis_plots.append(f"  Plot{idx_plot}({ativo_nome}_Call);\n  Plot{idx_plot+1}({ativo_nome}_Put);")
-    niveis_estilos.append(f'  SetPlotColor({idx_plot}, clTeal); SetPlotStyle({idx_plot}, 1); SetPlotName({idx_plot}, "{ativo_nome} CALL");\n  SetPlotColor({idx_plot+1}, clMaroon); SetPlotStyle({idx_plot+1}, 1); SetPlotName({idx_plot+1}, "{ativo_nome} PUT");')
-    niveis_textos.append(f'    PlotText("{ativo_nome} CALL", clTeal, 2, 8, {ativo_nome}_Call);\n    PlotText("{ativo_nome} PUT", clMaroon, 0, 8, {ativo_nome}_Put);')
-    idx_plot += 2
+   niveis_inputs = list()
+niveis_linhas = list()
+niveis_textos = list()
+
+for ativo_nome in ("ITUB4", "B3SA3", "BBDC4", "BPAC11", "BBAS3", "BBSE3"):
+    sub_a = df[df["Ativo"] == ativo_nome]
+    if sub_a.empty:
+        continue
+    sub_c = sub_a[sub_a["Tipo"] == "Call"].groupby("Pontos_IFNC")["GEX_OI"].sum()
+    sub_p = sub_a[sub_a["Tipo"] == "Put"].groupby("Pontos_IFNC")["GEX_OI"].sum()
+    cw_a = int(round((sub_c.idxmax() if not sub_c.empty else ifnc_ref) * fator_conv))
+    pw_a = int(round((sub_p.idxmin() if not sub_p.empty else ifnc_ref) * fator_conv))
+
+    var_c = f"Call_{ativo_nome}"
+    var_p = f"Put_{ativo_nome}"
+    niveis_inputs.append(f"  {var_c}({cw_a});\n  {var_p}({pw_a});")
+    niveis_linhas.append(f"  HorizontalLine({var_c}, clTeal);\n  HorizontalLine({var_p}, clMaroon);")
+    niveis_textos.append(f'    PlotText("{ativo_nome} CALL", clTeal, 2, 8, {var_c});\n    PlotText("{ativo_nome} PUT", clMaroon, 0, 8, {var_p});')
 
 codigo_ntsl = f"""// INDICADOR QUANTITATIVO IFNC + ACOES (CALL/PUT/GEX/OI)
 // Regime: {regime_str} | GEX Liq: R$ {net_gex:,.1f}M
@@ -506,13 +519,13 @@ input
 {chr(10).join(niveis_inputs)}
 
 begin
+  // 6 Plots Principais do Indice IFNC (com nome na regua de preco)
   Plot(CallWall_IFNC);
   Plot2(PutWall_IFNC);
   Plot3(GammaFlip);
   Plot4(Equilibrio);
   Plot5(AlvoVolSup);
   Plot6(AlvoVolInf);
-{chr(10).join(niveis_plots)}
 
   SetPlotColor(1, clLime);    SetPlotWidth(1, 3); SetPlotName(1, "IFNC CALL WALL");
   SetPlotColor(2, clRed);     SetPlotWidth(2, 3); SetPlotName(2, "IFNC PUT WALL");
@@ -520,12 +533,15 @@ begin
   SetPlotColor(4, clFuchsia); SetPlotStyle(4, 2); SetPlotName(4, "EQUILIBRIO");
   SetPlotColor(5, clGray);    SetPlotStyle(5, 2); SetPlotName(5, "ALVO VOL SUP");
   SetPlotColor(6, clGray);    SetPlotStyle(6, 2); SetPlotName(6, "ALVO VOL INF");
-{chr(10).join(niveis_estilos)}
 
+  // Linhas Horizontais Ilimitadas para Call e Put de cada Acao
+{chr(10).join(niveis_linhas)}
+
+  // Legendas escritas no grafico
   if (LastBarOnChart) then
   begin
-    PlotText("CALL WALL IFNC", clLime, 2, 9, CallWall_IFNC);
-    PlotText("PUT WALL IFNC", clRed, 0, 9, PutWall_IFNC);
+    PlotText("IFNC CALL WALL (Rejeicao)", clLime, 2, 9, CallWall_IFNC);
+    PlotText("IFNC PUT WALL (Suporte)", clRed, 0, 9, PutWall_IFNC);
     PlotText("GAMMA FLIP", clAqua, 2, 9, GammaFlip);
 {chr(10).join(niveis_textos)}
   end;
