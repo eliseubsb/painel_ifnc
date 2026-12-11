@@ -243,6 +243,9 @@ st.markdown("### 🎯 ESTRUTURA GAMA & RISCO + MAPA DE PRESSAO TRIPLA")
 
 y_vals = [f"{p:,}".replace(",", ".") for p in grp.index]
 spot_label = f"{int(grp.index[np.abs(grp.index - ifnc_ref).argmin()]):,}".replace(",", ".")
+y_vals = [f"{p:,}".replace(",", ".") for p in grp.index]
+spot_idx = int(np.abs(grp.index - ifnc_ref).argmin())
+spot_txt = f"PRECO ATUAL: {int(ifnc_ref):,}".replace(",", ".")
 
 layout_triplo = dict(
     paper_bgcolor="#090C10", plot_bgcolor="#0D1117",
@@ -262,7 +265,7 @@ with col_d:
     cores_d_vol = ["#00E676" if v >= 0 else "#FF9100" for v in grp["DEX_Vol"]]
     fig_d.add_trace(go.Bar(y=y_vals, x=grp["DEX_OI"], orientation="h", marker_color=cores_d_oi, name="OI Estrutural"))
     fig_d.add_trace(go.Bar(y=y_vals, x=grp["DEX_Vol"], orientation="h", marker_color=cores_d_vol, width=0.45, name="Volume Dia"))
-    fig_d.add_hline(y=spot_label, line_dash="dash", line_color="#00E5FF", line_width=1.5, annotation_text=f"PRECO ATUAL: {int(ifnc_ref):,}".replace(",", "."))
+    fig_d.add_hline(y=spot_idx, line_dash="dash", line_color="#00E5FF", line_width=1.5, annotation_text=spot_txt)
     fig_d.update_layout(title="DELTA FLOW (DEX) • OI + Vol", **layout_triplo)
     st.plotly_chart(fig_d, use_container_width=True)
 
@@ -273,7 +276,7 @@ with col_g:
     cores_g_vol = ["#AA00FF" if v >= 0 else "#FF9100" for v in grp["GEX_Vol"]]
     fig_g.add_trace(go.Bar(y=y_vals, x=grp["GEX_OI"], orientation="h", marker_color=cores_g_oi, name="OI Estrutural"))
     fig_g.add_trace(go.Bar(y=y_vals, x=grp["GEX_Vol"], orientation="h", marker_color=cores_g_vol, width=0.45, name="Volume Dia"))
-    fig_g.add_hline(y=spot_label, line_dash="dash", line_color="#00E5FF", line_width=1.5, annotation_text=f"PRECO ATUAL: {int(ifnc_ref):,}".replace(",", "."))
+    fig_g.add_hline(y=spot_idx, line_dash="dash", line_color="#00E5FF", line_width=1.5, annotation_text=spot_txt)
     fig_g.update_layout(title="EXPOSICAO GAMA (GEX) • OI + Vol", **layout_triplo)
     st.plotly_chart(fig_g, use_container_width=True)
 
@@ -284,52 +287,6 @@ with col_v:
     cores_v_vol = ["#00E676" if v >= 0 else "#FF1744" for v in grp["Vanna_Vol"]]
     fig_v.add_trace(go.Bar(y=y_vals, x=grp["Vanna_OI"], orientation="h", marker_color=cores_v_oi, name="OI Estrutural"))
     fig_v.add_trace(go.Bar(y=y_vals, x=grp["Vanna_Vol"], orientation="h", marker_color=cores_v_vol, width=0.45, name="Volume Dia"))
-    fig_v.add_hline(y=spot_label, line_dash="dash", line_color="#00E5FF", line_width=1.5, annotation_text=f"PRECO ATUAL: {int(ifnc_ref):,}".replace(",", "."))
+    fig_v.add_hline(y=spot_idx, line_dash="dash", line_color="#00E5FF", line_width=1.5, annotation_text=spot_txt)
     fig_v.update_layout(title="VANNA (dDelta/dVol) • OI + Vol", **layout_triplo)
     st.plotly_chart(fig_v, use_container_width=True)
-
-# Caixas de Legenda Explicativa (Igual as suas fotos)
-l1, l2, l3 = st.columns(3)
-with l1:
-    st.markdown("""<div class="legend-box" style="border: 1px solid #00E676;">
-    <b style="color:#00E676;">▲ DELTA FLOW (DEX)</b><br>
-    • <b>Barras Verdes (+):</b> Fluxo altista (predominio comprador).<br>
-    • <b>Barras Laranjas (-):</b> Fluxo baixista (predominio vendedor).<br>
-    • <b>Camada solida:</b> Fluxo por volume. <b>Translucida:</b> OI estrutural.
-    </div>""", unsafe_allow_html=True)
-with l2:
-    st.markdown("""<div class="legend-box" style="border: 1px solid #AA00FF;">
-    <b style="color:#D500F9;">● EXPOSICAO GAMA (GEX)</b><br>
-    • <b>Roxo (+):</b> Long Gamma (MM vende forca e compra fraqueza).<br>
-    • <b>Laranja (-):</b> Short Gamma (MM compra forca e vende fraqueza).<br>
-    • <b>Cruzamento zero:</b> Gamma Flip.
-    </div>""", unsafe_allow_html=True)
-with l3:
-    st.markdown("""<div class="legend-box" style="border: 1px solid #FFD600;">
-    <b style="color:#FFD600;">⚡ VANNA (dDelta/dIV)</b><br>
-    • <b>Verde (+):</b> Se IV subir, MM compra delta (preco sobe).<br>
-    • <b>Vermelho (-):</b> Se IV subir, MM vende delta (preco cai).<br>
-    • <b>Critico:</b> Eventos de IV (Payroll, COPOM, Resultados Bancos).
-    </div>""", unsafe_allow_html=True)
-
-st.write("")
-st.markdown("### 🔥 MOMENTUM REAL — VOL/OI RATIO (URGENCIA DO FLUXO POR STRIKE IFNC)")
-
-df_calls = df[df["Tipo"] == "Call"].groupby("Pontos_IFNC").agg(Vol=("Vol", "sum"), OI=("OI", "sum"))
-df_puts = df[df["Tipo"] == "Put"].groupby("Pontos_IFNC").agg(Vol=("Vol", "sum"), OI=("OI", "sum"))
-ratio_call = (df_calls["Vol"] / df_calls["OI"].replace(0, 1)).fillna(0)
-ratio_put = (df_puts["Vol"] / df_puts["OI"].replace(0, 1)).fillna(0)
-
-fig_mom = go.Figure()
-fig_mom.add_trace(go.Bar(x=[f"{p:,}".replace(",", ".") for p in ratio_call.index], y=ratio_call.values, name="CALL Vol/OI", marker_color="#FF1744"))
-fig_mom.add_trace(go.Bar(x=[f"{p:,}".replace(",", ".") for p in ratio_put.index], y=ratio_put.values, name="PUT Vol/OI", marker_color="#00E676"))
-fig_mom.add_hline(y=7.8, line_dash="dot", line_color="#FF1744", annotation_text="ALERTA MAX (7.8x)")
-fig_mom.add_hline(y=2.5, line_dash="dot", line_color="#FFD600", annotation_text="ELEVADO (2.5x)")
-fig_mom.update_layout(
-    paper_bgcolor="#090C10", plot_bgcolor="#0D1117", font=dict(color="#C9D1D9"),
-    barmode="group", height=340, yaxis_title="Vol/OI Ratio",
-    xaxis=dict(gridcolor="#161B22", type="category"), yaxis=dict(gridcolor="#161B22"),
-    margin=dict(l=10, r=10, t=30, b=10)
-)
-st.plotly_chart(fig_mom, use_container_width=True)
-
