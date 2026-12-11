@@ -531,7 +531,6 @@ input
   AlvoInferior({p_inf});
 
 begin
-  // Plota as 6 linhas institucionais
   Plot(CallWall);
   Plot2(PutWall);
   Plot3(GammaFlip);
@@ -539,7 +538,6 @@ begin
   Plot5(AlvoSuperior);
   Plot6(AlvoInferior);
 
-  // Define as cores e espessuras automaticamente
   SetPlotColor(1, clLime);
   SetPlotWidth(1, 2);
 
@@ -558,7 +556,6 @@ begin
   SetPlotColor(6, clGray);
   SetPlotStyle(6, 2);
 
-  // Escreve o nome de cada regiao no ultimo candle do grafico
   if (LastBarOnChart) then
   begin
     PlotText("CALL WALL (Rejeicao / Squeeze)", clLime, 2, 9, CallWall);
@@ -566,4 +563,6 @@ begin
     PlotText("GAMMA FLIP (Virada de Regime)", clAqua, 2, 9, GammaFlip);
   end;
 end;"""
-scal")
+
+with col_p2:
+    st.code(codigo_ntsl, language="text")
