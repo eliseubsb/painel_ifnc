@@ -345,31 +345,8 @@ fig_mom.update_layout(
 )
 st.plotly_chart(fig_mom, use_container_width=True)
 
-st.write("")
 st.markdown("### 🏦 MATRIZ DETALHADA POR ATIVO DO IFNC (OI • GEX • VOL • CALL • PUT)")
 
-calls_at = df[df["Tipo"] == "Call"].groupby("Ativo").agg(OI_Call=("OI", "sum"), Vol_Call=("Vol", "sum"), GEX_Call=("GEX_OI", "sum"))
-puts_at = df[df["Tipo"] == "Put"].groupby("Ativo").agg(OI_Put=("OI", "sum"), Vol_Put=("Vol", "sum"), GEX_Put=("GEX_OI", "sum"))
-base_at = df.groupby("Ativo").agg(Spot=("Spot", "first"), Net_GEX=("GEX_OI", "sum"), Net_DEX=("DEX_OI", "sum"), IV_Media=("IV_%", "mean"))
-
-tabela_ativos = base_at.join(calls_at).join(puts_at).fillna(0).reset_index()
-tabela_ativos["PCR_OI"] = (tabela_ativos["OI_Put"] / tabela_ativos["OI_Call"].replace(0, 1)).round(2)
-
-st.dataframe(
-    tabela_ativos[["Ativo", "Spot", "OI_Call", "OI_Put", "PCR_OI", "Vol_Call", "Vol_Put", "Net_GEX", "Net_DEX", "IV_Media"]].style.format({
-        "Spot": "R$ {:.2f}",
-        "OI_Call": "{:,.0f}",
-        "OI_Put": "{:,.0f}",
-        "PCR_OI": "{:.2f}",
-        "Vol_Call": "{:,.0f}",
-        "Vol_Put": "{:,.0f}",
-        "Net_GEX": "R$ {:,.2f} M",
-        "Net_DEX": "R$ {:,.2f} M",
-        "IV_Media": "{:.1f}%"
-    }),
-    use_container_width=True,
-    hide_index=True
-)
 st.write("")
 st.markdown("### 📈 PROJECAO NO GRAFICO DO IFNC (ESCALA DE PRECO ESTILO PROFIT)")
 
