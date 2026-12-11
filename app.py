@@ -12,6 +12,7 @@ st.set_page_config(page_title="Terminal Gamma IFNC", page_icon="⚡", layout="wi
 st.markdown("""
 <style>
     .stApp { background-color: #090C10; color: #E2E8F0; }
+    label[data-testid="stWidgetLabel"] p { color: #E2E8F0 !important; font-weight: 600 !important; }
     .kpi-card {
         background-color: #11161D;
         border: 1px solid #232A34;
@@ -28,7 +29,7 @@ st.markdown("""
         background-color: #11161D;
         border-radius: 8px;
         padding: 12px 14px;
-        font-size: 0.80rem;
+        font-size: 0.82rem;
         line-height: 1.5;
         height: 100%;
     }
@@ -74,7 +75,7 @@ def buscar_cotacoes():
             spots[ticker] = float(hist["Close"].iloc[-1]) if not hist.empty else cfg["spot_fb"]
         except Exception:
             spots[ticker] = cfg["spot_fb"]
-    ifnc_pts = 14500.0
+    ifnc_pts = 16496.0
     for simb in ("^IFNC.SA", "IFNC11.SA"):
         try:
             hist_idx = yf.Ticker(simb).history(period="1d")
@@ -156,7 +157,6 @@ def carregar_dados(taxa_selic):
                         "Vanna_OI": oi * fator_v, "Vanna_Vol": vol_dia * fator_v
                     })
     return pd.DataFrame(registros), ifnc_auto, "Sintetico + Live"
-
 st.sidebar.header("⚙️ Filtros Operacionais")
 horizontes = st.sidebar.multiselect("Vencimentos:", ("Curto Prazo (0-5 DTE)", "Semanal / Mensal (6-25 DTE)", "Longo Prazo (>25 DTE)"), default=("Curto Prazo (0-5 DTE)", "Semanal / Mensal (6-25 DTE)"))
 ativos = st.sidebar.multiselect("Cesta IFNC:", list(ATIVOS_CONFIG.keys()), default=list(ATIVOS_CONFIG.keys()))
@@ -166,14 +166,15 @@ if st.sidebar.button("Atualizar Cotacoes"):
 
 df_raw, ifnc_auto, fonte_txt = carregar_dados(selic)
 
-# Barra Superior Estilo Terminal (Cotacao IFNC Editavel + Spot + Niveis)
 top1, top2, top3 = st.columns((1.1, 1.1, 2.2))
 with top1:
     ifnc_input = st.number_input("Cotacao Atual IFNC (Pts)", min_value=1000.0, max_value=50000.0, value=float(round(ifnc_auto, 0)), step=50.0)
 ifnc_ref = ifnc_input
 
-df_raw["Pontos_IFNC"] = (ifnc_ref * (1 + df_raw["Faixa_Spot_%"] / 100.0)).round(0).astype(int)
-df = df_raw[(df_raw["Horizonte"].isin(horizontes)) & (df_raw["Ativo"].isin(ativos)) & (df_raw["Faixa_Spot_%"].between(-7.0, 7.0))]
+# Agrupa em faixas de 1.0% para deixar a escala vertical bem espacada e legivel
+df_raw["Faixa_Limpa_%"] = df_raw["Faixa_Spot_%"].round(0)
+df_raw["Pontos_IFNC"] = (ifnc_ref * (1 + df_raw["Faixa_Limpa_%"] / 100.0)).round(0).astype(int)
+df = df_raw[(df_raw["Horizonte"].isin(horizontes)) & (df_raw["Ativo"].isin(ativos)) & (df_raw["Faixa_Limpa_%"].between(-7.0, 7.0))]
 
 if df.empty:
     st.warning("Selecione pelo menos um vencimento e um ativo na barra lateral.")
@@ -205,7 +206,7 @@ with top3:
     st.markdown(f"""
     <div class="kpi-card">
         <div class="kpi-title">NIVEIS INSTITUCIONAIS (MAPA DE PRESSAO)</div>
-        <div style="font-size:1.05rem; font-weight:700; color:#F8FAFC; margin-top:8px;">
+        <div style="font-size:1.10rem; font-weight:700; color:#F8FAFC; margin-top:8px;">
             Gamma Flip: <span style="color:#00E5FF;">{gf_pts:,} pts</span> &nbsp;|&nbsp;
             Call Wall: <span style="color:#00E676;">{cw_pts:,} pts</span> &nbsp;|&nbsp;
             Put Wall: <span style="color:#FF9100;">{pw_pts:,} pts</span>
@@ -215,7 +216,6 @@ with top3:
 
 st.write("")
 
-# Cartoes de Regime (MM Gama e Fluxo Delta)
 r1, r2 = st.columns(2)
 with r1:
     regime_g = "MM LONGO (Estabiliza)" if net_gex >= 0 else "MM CURTO (Acelera)"
@@ -242,51 +242,116 @@ with r2:
 st.markdown("### 🎯 ESTRUTURA GAMA & RISCO + MAPA DE PRESSAO TRIPLA")
 
 y_vals = [f"{p:,}".replace(",", ".") for p in grp.index]
-spot_label = f"{int(grp.index[np.abs(grp.index - ifnc_ref).argmin()]):,}".replace(",", ".")
-y_vals = [f"{p:,}".replace(",", ".") for p in grp.index]
 spot_idx = int(np.abs(grp.index - ifnc_ref).argmin())
-spot_txt = f"PRECO ATUAL: {int(ifnc_ref):,}".replace(",", ".")
+spot_txt = f"SPOT: {int(ifnc_ref):,}".replace(",", ".")
 
 layout_triplo = dict(
     paper_bgcolor="#090C10", plot_bgcolor="#0D1117",
-    font=dict(color="#C9D1D9", size=11),
-    barmode="overlay", showlegend=False, height=540,
-    xaxis=dict(gridcolor="#161B22", zerolinecolor="#30363D"),
-    yaxis=dict(gridcolor="#161B22", type="category"),
-    margin=dict(l=10, r=10, t=42, b=10)
+    font=dict(color="#F8FAFC", size=13),
+    barmode="overlay", showlegend=False, height=560,
+    xaxis=dict(gridcolor="#1C2128", zerolinecolor="#475569", tickfont=dict(size=12, color="#CBD5E1")),
+    yaxis=dict(gridcolor="#1C2128", type="category", tickfont=dict(size=13, color="#FFFFFF")),
+    margin=dict(l=65, r=15, t=45, b=25)
 )
 
 col_d, col_g, col_v = st.columns(3)
 
-# 1. DELTA FLOW (DEX) - OI (Translucido) + Vol (Solido)
 with col_d:
     fig_d = go.Figure()
     cores_d_oi = ["rgba(0, 230, 118, 0.25)" if v >= 0 else "rgba(255, 145, 0, 0.25)" for v in grp["DEX_OI"]]
     cores_d_vol = ["#00E676" if v >= 0 else "#FF9100" for v in grp["DEX_Vol"]]
-    fig_d.add_trace(go.Bar(y=y_vals, x=grp["DEX_OI"], orientation="h", marker_color=cores_d_oi, name="OI Estrutural"))
-    fig_d.add_trace(go.Bar(y=y_vals, x=grp["DEX_Vol"], orientation="h", marker_color=cores_d_vol, width=0.45, name="Volume Dia"))
-    fig_d.add_hline(y=spot_idx, line_dash="dash", line_color="#00E5FF", line_width=1.5, annotation_text=spot_txt)
-    fig_d.update_layout(title="DELTA FLOW (DEX) • OI + Vol", **layout_triplo)
+    fig_d.add_trace(go.Bar(y=y_vals, x=grp["DEX_OI"], orientation="h", marker_color=cores_d_oi, name="OI"))
+    fig_d.add_trace(go.Bar(y=y_vals, x=grp["DEX_Vol"], orientation="h", marker_color=cores_d_vol, width=0.45, name="Vol"))
+    fig_d.add_hline(y=spot_idx, line_dash="dash", line_color="#00E5FF", line_width=2, annotation_text=spot_txt, annotation_font=dict(color="#00E5FF", size=12))
+    fig_d.update_layout(title=dict(text="DELTA FLOW (DEX) • OI + Vol", font=dict(size=14, color="#FFFFFF")), **layout_triplo)
     st.plotly_chart(fig_d, use_container_width=True)
 
-# 2. EXPOSICAO GAMA (GEX) - Roxo (+) / Laranja (-)
 with col_g:
     fig_g = go.Figure()
     cores_g_oi = ["rgba(170, 0, 255, 0.28)" if v >= 0 else "rgba(255, 145, 0, 0.28)" for v in grp["GEX_OI"]]
     cores_g_vol = ["#AA00FF" if v >= 0 else "#FF9100" for v in grp["GEX_Vol"]]
-    fig_g.add_trace(go.Bar(y=y_vals, x=grp["GEX_OI"], orientation="h", marker_color=cores_g_oi, name="OI Estrutural"))
-    fig_g.add_trace(go.Bar(y=y_vals, x=grp["GEX_Vol"], orientation="h", marker_color=cores_g_vol, width=0.45, name="Volume Dia"))
-    fig_g.add_hline(y=spot_idx, line_dash="dash", line_color="#00E5FF", line_width=1.5, annotation_text=spot_txt)
-    fig_g.update_layout(title="EXPOSICAO GAMA (GEX) • OI + Vol", **layout_triplo)
+    fig_g.add_trace(go.Bar(y=y_vals, x=grp["GEX_OI"], orientation="h", marker_color=cores_g_oi, name="OI"))
+    fig_g.add_trace(go.Bar(y=y_vals, x=grp["GEX_Vol"], orientation="h", marker_color=cores_g_vol, width=0.45, name="Vol"))
+    fig_g.add_hline(y=spot_idx, line_dash="dash", line_color="#00E5FF", line_width=2, annotation_text=spot_txt, annotation_font=dict(color="#00E5FF", size=12))
+    fig_g.update_layout(title=dict(text="EXPOSICAO GAMA (GEX) • OI + Vol", font=dict(size=14, color="#FFFFFF")), **layout_triplo)
     st.plotly_chart(fig_g, use_container_width=True)
 
-# 3. VANNA (dDelta/dIV) - Verde (+) / Vermelho (-)
 with col_v:
     fig_v = go.Figure()
     cores_v_oi = ["rgba(0, 230, 118, 0.25)" if v >= 0 else "rgba(255, 23, 68, 0.25)" for v in grp["Vanna_OI"]]
     cores_v_vol = ["#00E676" if v >= 0 else "#FF1744" for v in grp["Vanna_Vol"]]
-    fig_v.add_trace(go.Bar(y=y_vals, x=grp["Vanna_OI"], orientation="h", marker_color=cores_v_oi, name="OI Estrutural"))
-    fig_v.add_trace(go.Bar(y=y_vals, x=grp["Vanna_Vol"], orientation="h", marker_color=cores_v_vol, width=0.45, name="Volume Dia"))
-    fig_v.add_hline(y=spot_idx, line_dash="dash", line_color="#00E5FF", line_width=1.5, annotation_text=spot_txt)
-    fig_v.update_layout(title="VANNA (dDelta/dVol) • OI + Vol", **layout_triplo)
+    fig_v.add_trace(go.Bar(y=y_vals, x=grp["Vanna_OI"], orientation="h", marker_color=cores_v_oi, name="OI"))
+    fig_v.add_trace(go.Bar(y=y_vals, x=grp["Vanna_Vol"], orientation="h", marker_color=cores_v_vol, width=0.45, name="Vol"))
+    fig_v.add_hline(y=spot_idx, line_dash="dash", line_color="#00E5FF", line_width=2, annotation_text=spot_txt, annotation_font=dict(color="#00E5FF", size=12))
+    fig_v.update_layout(title=dict(text="VANNA (dDelta/dVol) • OI + Vol", font=dict(size=14, color="#FFFFFF")), **layout_triplo)
     st.plotly_chart(fig_v, use_container_width=True)
+
+l1, l2, l3 = st.columns(3)
+with l1:
+    st.markdown("""<div class="legend-box" style="border: 1px solid #00E676;">
+    <b style="color:#00E676;">▲ DELTA FLOW (DEX)</b><br>
+    • <b>Barras Verdes (+):</b> Fluxo altista (predominio comprador).<br>
+    • <b>Barras Laranjas (-):</b> Fluxo baixista (predominio vendedor).<br>
+    • <b>Camada solida:</b> Fluxo por volume. <b>Translucida:</b> OI estrutural.
+    </div>""", unsafe_allow_html=True)
+with l2:
+    st.markdown("""<div class="legend-box" style="border: 1px solid #AA00FF;">
+    <b style="color:#D500F9;">● EXPOSICAO GAMA (GEX)</b><br>
+    • <b>Roxo (+):</b> Long Gamma (MM vende forca e compra fraqueza).<br>
+    • <b>Laranja (-):</b> Short Gamma (MM compra forca e vende fraqueza).<br>
+    • <b>Cruzamento zero:</b> Gamma Flip.
+    </div>""", unsafe_allow_html=True)
+with l3:
+    st.markdown("""<div class="legend-box" style="border: 1px solid #FFD600;">
+    <b style="color:#FFD600;">⚡ VANNA (dDelta/dIV)</b><br>
+    • <b>Verde (+):</b> Se IV subir, MM compra delta (preco sobe).<br>
+    • <b>Vermelho (-):</b> Se IV subir, MM vende delta (preco cai).<br>
+    • <b>Critico:</b> Eventos de IV (Payroll, COPOM, Resultados Bancos).
+    </div>""", unsafe_allow_html=True)
+
+st.write("")
+st.markdown("### 🔥 MOMENTUM REAL — VOL/OI RATIO (URGENCIA DO FLUXO POR STRIKE IFNC)")
+
+df_calls = df[df["Tipo"] == "Call"].groupby("Pontos_IFNC").agg(Vol=("Vol", "sum"), OI=("OI", "sum"))
+df_puts = df[df["Tipo"] == "Put"].groupby("Pontos_IFNC").agg(Vol=("Vol", "sum"), OI=("OI", "sum"))
+ratio_call = (df_calls["Vol"] / df_calls["OI"].replace(0, 1)).fillna(0)
+ratio_put = (df_puts["Vol"] / df_puts["OI"].replace(0, 1)).fillna(0)
+
+fig_mom = go.Figure()
+fig_mom.add_trace(go.Bar(x=[f"{p:,}".replace(",", ".") for p in ratio_call.index], y=ratio_call.values, name="CALL Vol/OI", marker_color="#FF1744"))
+fig_mom.add_trace(go.Bar(x=[f"{p:,}".replace(",", ".") for p in ratio_put.index], y=ratio_put.values, name="PUT Vol/OI", marker_color="#00E676"))
+fig_mom.add_hline(y=7.8, line_dash="dot", line_color="#FF1744", annotation_text="ALERTA MAX (7.8x)")
+fig_mom.add_hline(y=2.5, line_dash="dot", line_color="#FFD600", annotation_text="ELEVADO (2.5x)")
+fig_mom.update_layout(
+    paper_bgcolor="#090C10", plot_bgcolor="#0D1117", font=dict(color="#F8FAFC", size=12),
+    barmode="group", height=340, yaxis_title="Vol/OI Ratio",
+    xaxis=dict(gridcolor="#1C2128", type="category", tickfont=dict(size=12, color="#FFFFFF")),
+    yaxis=dict(gridcolor="#1C2128", tickfont=dict(size=12, color="#CBD5E1")),
+    margin=dict(l=15, r=15, t=35, b=20)
+)
+st.plotly_chart(fig_mom, use_container_width=True)
+
+st.write("")
+st.markdown("### 🏦 MATRIZ DETALHADA POR ATIVO DO IFNC (OI • GEX • VOL • CALL • PUT)")
+
+calls_at = df[df["Tipo"] == "Call"].groupby("Ativo").agg(OI_Call=("OI", "sum"), Vol_Call=("Vol", "sum"), GEX_Call=("GEX_OI", "sum"))
+puts_at = df[df["Tipo"] == "Put"].groupby("Ativo").agg(OI_Put=("OI", "sum"), Vol_Put=("Vol", "sum"), GEX_Put=("GEX_OI", "sum"))
+base_at = df.groupby("Ativo").agg(Spot=("Spot", "first"), Net_GEX=("GEX_OI", "sum"), Net_DEX=("DEX_OI", "sum"), IV_Media=("IV_%", "mean"))
+
+tabela_ativos = base_at.join(calls_at).join(puts_at).fillna(0).reset_index()
+tabela_ativos["PCR_OI"] = (tabela_ativos["OI_Put"] / tabela_ativos["OI_Call"].replace(0, 1)).round(2)
+st.dataframe(
+tabela_ativos[["Ativo", "Spot", "OI_Call", "OI_Put", "PCR_OI", "Vol_Call", "Vol_Put", "Net_GEX", "Net_DEX", "IV_Media"]].style.format({
+"Spot": "R$ {:.2f}",
+"OI_Call": "{:,.0f}",
+"OI_Put": "{:,.0f}",
+"PCR_OI": "{:.2f}",
+"Vol_Call": "{:,.0f}",
+"Vol_Put": "{:,.0f}",
+"Net_GEX": "R$ {:,.2f} M",
+"Net_DEX": "R$ {:,.2f} M",
+"IV_Media": "{:.1f}%"
+}),
+use_container_width=True,
+hide_index=True
+)
