@@ -218,5 +218,3 @@ Net_DEX_M=("DEX_M", "sum"),
 IV_Media=("IV_%", "mean")
 ).reset_index()
 st.dataframe(df_resumo.style.format({"Spot": "R$ {:.2f}", "Net_GEX_M": "{:,.2f} M", "Net_DEX_M": "{:,.2f} M", "IV_Media": "{:.1f}%"}), use_container_width=True, hide_index=True)
-
----
