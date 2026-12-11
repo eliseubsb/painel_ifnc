@@ -345,7 +345,102 @@ fig_mom.update_layout(
 )
 st.plotly_chart(fig_mom, use_container_width=True)
 
+st.write("")
 st.markdown("### 🏦 MATRIZ DETALHADA POR ATIVO DO IFNC (OI • GEX • VOL • CALL • PUT)")
+
+calls_at = df[df["Tipo"] == "Call"].groupby("Ativo").agg(OI_Call=("OI", "sum"), Vol_Call=("Vol", "sum"), GEX_Call=("GEX_OI", "sum"))
+puts_at = df[df["Tipo"] == "Put"].groupby("Ativo").agg(OI_Put=("OI", "sum"), Vol_Put=("Vol", "sum"), GEX_Put=("GEX_OI", "sum"))
+base_at = df.groupby("Ativo").agg(Spot=("Spot", "first"), Net_GEX=("GEX_OI", "sum"), Net_DEX=("DEX_OI", "sum"), IV_Media=("IV_%", "mean"))
+
+tabela_ativos = base_at.join(calls_at).join(puts_at).fillna(0).reset_index()
+tabela_ativos["PCR_OI"] = (tabela_ativos["OI_Put"] / tabela_ativos["OI_Call"].replace(0, 1)).round(2)
+
+st.dataframe(
+    tabela_ativos[["Ativo", "Spot", "OI_Call", "OI_Put", "PCR_OI", "Vol_Call", "Vol_Put", "Net_GEX", "Net_DEX", "IV_Media"]].style.format({
+        "Spot": "R$ {:.2f}",
+        "OI_Call": "{:,.0f}",
+        "OI_Put": "{:,.0f}",
+        "PCR_OI": "{:.2f}",
+        "Vol_Call": "{:,.0f}",
+        "Vol_Put": "{:,.0f}",
+        "Net_GEX": "R$ {:,.2f} M",
+        "Net_DEX": "R$ {:,.2f} M",
+        "IV_Media": "{:.1f}%"
+    }),
+    use_container_width=True,
+    hide_index=True
+)
+
+st.write("")
+st.markdown("### 📅 VENCIMENTOS SEMANAIS POR ATIVO (REGIOES DE CURTO PRAZO • 0-10 DTE)")
+st.caption("Busca automatica na base da B3/Live (isolada: nao altera os graficos nem os indicadores do Profit).")
+
+df_sem = df_raw[(df_raw["DTE"] <= 10) & (df_raw["Ativo"].isin(ativos))].copy()
+
+if df_sem.empty:
+    st.info("Nenhuma serie semanal (0-10 DTE) disponivel no momento para os ativos marcados.")
+else:
+    linhas_sem = list()
+    for ativo_nome in sorted(df_sem["Ativo"].unique()):
+        sub = df_sem[df_sem["Ativo"] == ativo_nome]
+        spot_a = float(sub["Spot"].iloc[0])
+        dte_min = int(sub["DTE"].min())
+
+        sub_c = sub[sub["Tipo"] == "Call"]
+        sub_p = sub[sub["Tipo"] == "Put"]
+
+        if not sub_c.empty:
+            grp_c = sub_c.groupby("Faixa_Limpa_%")["GEX_OI"].sum()
+            pct_cw = float(grp_c.idxmax())
+            strike_cw = spot_a * (1 + pct_cw / 100.0)
+            ifnc_cw = int(round(ifnc_ref * (1 + pct_cw / 100.0)))
+            oi_c = int(sub_c["OI"].sum())
+            vol_c = int(sub_c["Vol"].sum())
+        else:
+            strike_cw, ifnc_cw, oi_c, vol_c = spot_a, int(ifnc_ref), 0, 0
+
+        if not sub_p.empty:
+            grp_p = sub_p.groupby("Faixa_Limpa_%")["GEX_OI"].sum()
+            pct_pw = float(grp_p.idxmin())
+            strike_pw = spot_a * (1 + pct_pw / 100.0)
+            ifnc_pw = int(round(ifnc_ref * (1 + pct_pw / 100.0)))
+            oi_p = int(sub_p["OI"].sum())
+            vol_p = int(sub_p["Vol"].sum())
+        else:
+            strike_pw, ifnc_pw, oi_p, vol_p = spot_a, int(ifnc_ref), 0, 0
+
+        linhas_sem.append({
+            "Ativo": ativo_nome,
+            "Prox_Venc": f"{dte_min}d",
+            "Spot": spot_a,
+            "Call_Acao": strike_cw,
+            "Call_no_IFNC": ifnc_cw,
+            "Put_Acao": strike_pw,
+            "Put_no_IFNC": ifnc_pw,
+            "OI_Sem_Call": oi_c,
+            "OI_Sem_Put": oi_p,
+            "Vol_Semanal": vol_c + vol_p,
+            "GEX_Semanal": float(sub["GEX_OI"].sum()),
+            "IV_Semanal": float(sub["IV_%"].mean())
+        })
+
+    df_tab_sem = pd.DataFrame(linhas_sem)
+    st.dataframe(
+        df_tab_sem.style.format({
+            "Spot": "R$ {:.2f}",
+            "Call_Acao": "R$ {:.2f}",
+            "Call_no_IFNC": "{:,.0f} pts",
+            "Put_Acao": "R$ {:.2f}",
+            "Put_no_IFNC": "{:,.0f} pts",
+            "OI_Sem_Call": "{:,.0f}",
+            "OI_Sem_Put": "{:,.0f}",
+            "Vol_Semanal": "{:,.0f}",
+            "GEX_Semanal": "R$ {:,.2f} M",
+            "IV_Semanal": "{:.1f}%"
+        }),
+        use_container_width=True,
+        hide_index=True
+    )
 
 st.write("")
 st.markdown("### 📈 PROJECAO NO GRAFICO DO IFNC (ESCALA DE PRECO ESTILO PROFIT)")
