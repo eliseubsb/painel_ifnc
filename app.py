@@ -488,7 +488,7 @@ for ativo_nome in ("ITUB4", "B3SA3", "BBDC4", "BPAC11", "BBAS3", "BBSE3"):
     cw_a = int(round((sub_c.idxmax() if not sub_c.empty else ifnc_ref) * fator_conv))
     pw_a = int(round((sub_p.idxmin() if not sub_p.empty else ifnc_ref) * fator_conv))
 
-   niveis_inputs = list()
+niveis_inputs = list()
 niveis_linhas = list()
 niveis_textos = list()
 
@@ -503,9 +503,9 @@ for ativo_nome in ("ITUB4", "B3SA3", "BBDC4", "BPAC11", "BBAS3", "BBSE3"):
 
     var_c = f"Call_{ativo_nome}"
     var_p = f"Put_{ativo_nome}"
-    niveis_inputs.append(f"  {var_c}({cw_a});\n  {var_p}({pw_a});")
-    niveis_linhas.append(f"  HorizontalLine({var_c}, clTeal);\n  HorizontalLine({var_p}, clMaroon);")
-    niveis_textos.append(f'    PlotText("{ativo_nome} CALL", clTeal, 2, 8, {var_c});\n    PlotText("{ativo_nome} PUT", clMaroon, 0, 8, {var_p});')
+niveis_inputs.append(f"  {var_c}({cw_a});\n  {var_p}({pw_a});")
+niveis_linhas.append(f"  HorizontalLine({var_c}, clTeal);\n  HorizontalLine({var_p}, clMaroon);")
+niveis_textos.append(f'    PlotText("{ativo_nome} CALL", clTeal, 2, 8, {var_c});\n    PlotText("{ativo_nome} PUT", clMaroon, 0, 8, {var_p});')
 
 codigo_ntsl = f"""// INDICADOR QUANTITATIVO IFNC + ACOES (CALL/PUT/GEX/OI)
 // Regime: {regime_str} | GEX Liq: R$ {net_gex:,.1f}M
