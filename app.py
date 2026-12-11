@@ -457,93 +457,81 @@ with c_virada:
     </div>""".replace(",", "."), unsafe_allow_html=True)
 
 st.write("")
-st.markdown("### 📟 GERADOR DE INDICADOR PARA O PROFIT (IFNC + ACOES CALL/PUT)")
+st.markdown("### 📟 GERADOR DE INDICADOR PARA O PROFIT (POR ATIVO — ZERO ERRO)")
+st.caption("Selecione o ativo que deseja plotar no Profit. Cada ativo gera seu proprio indicador limpo com os mesmos 6 parametros.")
 
 col_p1, col_p2 = st.columns((1, 2))
 with col_p1:
-    ativo_profit = st.radio("Grafico alvo no Profit:", ("IFNC (Indice Financeiro)", "WIN / IND (Mini Indice Futuro)"))
-    win_atual = st.number_input("Cotacao Atual WIN/IND:", min_value=50000, max_value=300000, value=167600, step=50)
+    ativo_escolhido = st.selectbox(
+        "Escolha o Ativo para gerar o Indicador:",
+        ("IFNC (Indice Financeiro)", "WIN / IND (Mini Indice Futuro)", "ITUB4", "B3SA3", "BBDC4", "BPAC11", "BBAS3", "BBSE3")
+    )
+    win_atual = st.number_input("Cotacao Atual WIN/IND (se selecionado):", min_value=50000, max_value=300000, value=167600, step=50)
 
-fator_conv = (win_atual / ifnc_ref) if "WIN" in ativo_profit else 1.0
-p_cw = int(round(cw_pts * fator_conv))
-p_pw = int(round(pw_pts * fator_conv))
-p_gf = int(round(gf_pts * fator_conv))
-p_mp = int(round(ifnc_ref * fator_conv))
-p_sup = int(round(banda_sup * fator_conv))
-p_inf = int(round(banda_inf * fator_conv))
 regime_str = "LONG GAMMA (REJEICAO)" if net_gex >= 0 else "SHORT GAMMA (ACELERACAO)"
 
-niveis_inputs = list()
-niveis_plots = list()
-niveis_estilos = list()
-niveis_textos = list()
-idx_plot = 7
+if "IFNC" in ativo_escolhido or "WIN" in ativo_escolhido:
+    fator_conv = (win_atual / ifnc_ref) if "WIN" in ativo_escolhido else 1.0
+    nome_curto = "WIN" if "WIN" in ativo_escolhido else "IFNC"
+    p_cw = round(cw_pts * fator_conv, 0)
+    p_pw = round(pw_pts * fator_conv, 0)
+    p_gf = round(gf_pts * fator_conv, 0)
+    p_eq = round(ifnc_ref * fator_conv, 0)
+    p_sup = round(banda_sup * fator_conv, 0)
+    p_inf = round(banda_inf * fator_conv, 0)
+    fmt = "{:.0f}"
+else:
+    nome_curto = ativo_escolhido
+    sub_a = df[df["Ativo"] == ativo_escolhido]
+    spot_a = float(sub_a["Spot"].iloc[0]) if not sub_a.empty else 30.0
+    sub_c = sub_a[sub_a["Tipo"] == "Call"].groupby("Faixa_Limpa_%")["GEX_OI"].sum()
+    sub_p = sub_a[sub_a["Tipo"] == "Put"].groupby("Faixa_Limpa_%")["GEX_OI"].sum()
+    sub_net = sub_a.groupby("Faixa_Limpa_%")["GEX_OI"].sum()
 
-for ativo_nome in ("ITUB4", "B3SA3", "BBDC4", "BPAC11", "BBAS3", "BBSE3"):
-    sub_a = df[df["Ativo"] == ativo_nome]
-    if sub_a.empty:
-        continue
-    sub_c = sub_a[sub_a["Tipo"] == "Call"].groupby("Pontos_IFNC")["GEX_OI"].sum()
-    sub_p = sub_a[sub_a["Tipo"] == "Put"].groupby("Pontos_IFNC")["GEX_OI"].sum()
-    cw_a = int(round((sub_c.idxmax() if not sub_c.empty else ifnc_ref) * fator_conv))
-    pw_a = int(round((sub_p.idxmin() if not sub_p.empty else ifnc_ref) * fator_conv))
+    pct_cw = float(sub_c.idxmax()) if not sub_c.empty else 2.0
+    pct_pw = float(sub_p.idxmin()) if not sub_p.empty else -2.0
+    pct_gf = float(sub_net.abs().idxmin()) if not sub_net.empty else 0.0
+    iv_a = float(sub_a["IV_%"].mean() / 100.0) if not sub_a.empty else 0.30
+    mov_a = spot_a * iv_a * np.sqrt(dte_medio / 252.0)
 
-niveis_inputs = list()
-niveis_linhas = list()
-niveis_textos = list()
+    p_cw = round(spot_a * (1 + pct_cw / 100.0), 2)
+    p_pw = round(spot_a * (1 + pct_pw / 100.0), 2)
+    p_gf = round(spot_a * (1 + pct_gf / 100.0), 2)
+    p_eq = round(spot_a, 2)
+    p_sup = round(spot_a + mov_a, 2)
+    p_inf = round(spot_a - mov_a, 2)
+    fmt = "{:.2f}"
 
-for ativo_nome in ("ITUB4", "B3SA3", "BBDC4", "BPAC11", "BBAS3", "BBSE3"):
-    sub_a = df[df["Ativo"] == ativo_nome]
-    if sub_a.empty:
-        continue
-    sub_c = sub_a[sub_a["Tipo"] == "Call"].groupby("Pontos_IFNC")["GEX_OI"].sum()
-    sub_p = sub_a[sub_a["Tipo"] == "Put"].groupby("Pontos_IFNC")["GEX_OI"].sum()
-    cw_a = int(round((sub_c.idxmax() if not sub_c.empty else ifnc_ref) * fator_conv))
-    pw_a = int(round((sub_p.idxmin() if not sub_p.empty else ifnc_ref) * fator_conv))
-
-    var_c = f"Call_{ativo_nome}"
-    var_p = f"Put_{ativo_nome}"
-niveis_inputs.append(f"  {var_c}({cw_a});\n  {var_p}({pw_a});")
-niveis_linhas.append(f"  HorizontalLine({var_c}, clTeal);\n  HorizontalLine({var_p}, clMaroon);")
-niveis_textos.append(f'    PlotText("{ativo_nome} CALL", clTeal, 2, 8, {var_c});\n    PlotText("{ativo_nome} PUT", clMaroon, 0, 8, {var_p});')
-
-codigo_ntsl = f"""// INDICADOR QUANTITATIVO IFNC + ACOES (CALL/PUT/GEX/OI)
-// Regime: {regime_str} | GEX Liq: R$ {net_gex:,.1f}M
+codigo_ntsl = f"""// INDICADOR QUANTITATIVO {nome_curto} - GAMMA & OI LEVELS
+// Regime Setor: {regime_str} | GEX Liq: R$ {net_gex:,.1f}M
 input
-  CallWall_IFNC({p_cw});
-  PutWall_IFNC({p_pw});
-  GammaFlip({p_gf});
-  Equilibrio({p_mp});
-  AlvoVolSup({p_sup});
-  AlvoVolInf({p_inf});
-{chr(10).join(niveis_inputs)}
+  CallWall({fmt.format(p_cw)});
+  PutWall({fmt.format(p_pw)});
+  GammaFlip({fmt.format(p_gf)});
+  Equilibrio({fmt.format(p_eq)});
+  AlvoVolSup({fmt.format(p_sup)});
+  AlvoVolInf({fmt.format(p_inf)});
 
 begin
-  // 6 Plots Principais do Indice IFNC (com nome na regua de preco)
-  Plot(CallWall_IFNC);
-  Plot2(PutWall_IFNC);
+  Plot(CallWall);
+  Plot2(PutWall);
   Plot3(GammaFlip);
   Plot4(Equilibrio);
   Plot5(AlvoVolSup);
   Plot6(AlvoVolInf);
 
-  SetPlotColor(1, clLime);    SetPlotWidth(1, 3); SetPlotName(1, "IFNC CALL WALL");
-  SetPlotColor(2, clRed);     SetPlotWidth(2, 3); SetPlotName(2, "IFNC PUT WALL");
-  SetPlotColor(3, clAqua);    SetPlotWidth(3, 2); SetPlotName(3, "GAMMA FLIP");
-  SetPlotColor(4, clFuchsia); SetPlotStyle(4, 2); SetPlotName(4, "EQUILIBRIO");
-  SetPlotColor(5, clGray);    SetPlotStyle(5, 2); SetPlotName(5, "ALVO VOL SUP");
-  SetPlotColor(6, clGray);    SetPlotStyle(6, 2); SetPlotName(6, "ALVO VOL INF");
+  SetPlotColor(1, clLime);    SetPlotWidth(1, 3);
+  SetPlotColor(2, clRed);     SetPlotWidth(2, 3);
+  SetPlotColor(3, clAqua);    SetPlotWidth(3, 2);
+  SetPlotColor(4, clFuchsia); SetPlotStyle(4, 2);
+  SetPlotColor(5, clGray);    SetPlotStyle(5, 2);
+  SetPlotColor(6, clGray);    SetPlotStyle(6, 2);
 
-  // Linhas Horizontais Ilimitadas para Call e Put de cada Acao
-{chr(10).join(niveis_linhas)}
-
-  // Legendas escritas no grafico
   if (LastBarOnChart) then
   begin
-    PlotText("IFNC CALL WALL (Rejeicao)", clLime, 2, 9, CallWall_IFNC);
-    PlotText("IFNC PUT WALL (Suporte)", clRed, 0, 9, PutWall_IFNC);
-    PlotText("GAMMA FLIP", clAqua, 2, 9, GammaFlip);
-{chr(10).join(niveis_textos)}
+    PlotText("{nome_curto} CALL WALL (Rejeicao / Squeeze)", clLime, 2, 9, CallWall);
+    PlotText("{nome_curto} PUT WALL (Suporte / Aceleracao)", clRed, 0, 9, PutWall);
+    PlotText("{nome_curto} GAMMA FLIP (Virada)", clAqua, 2, 9, GammaFlip);
   end;
 end;"""
 
