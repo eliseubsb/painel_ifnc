@@ -468,6 +468,73 @@ for idx_at, ativo_nome in enumerate(lista_ativos_ord):
             use_container_width=True,
             hide_index=True
         )
+st.write("")
+st.markdown("### 🔍 RAIO-X COMPLETO POR STRIKE E SEMANA (TODAS AS REGIOES DE CADA ACAO)")
+st.caption("Selecione uma semana abaixo para abrir a escada completa de strikes (Call, Put, OI, GEX e IV) de cada ativo sem alterar a visao resumida acima.")
+
+df_det = df_raw[df_raw["Ativo"].isin(ativos)].copy()
+df_det["Semana"] = df_det["DTE"].apply(rotulo_semana)
+
+semanas_det_disp = (
+    df_det.groupby("Semana")["DTE"]
+    .min()
+    .sort_values()
+    .index
+    .tolist()
+)
+
+semana_det_escolhida = st.selectbox(
+    "Escolha a semana para detalhar todos os strikes de cada acao:",
+    semanas_det_disp,
+    index=0,
+    key="sb_semana_detalhada"
+)
+
+cols_det = st.columns(2)
+for idx_d, ativo_nome in enumerate(sorted(ativos)):
+    sub_d = df_det[(df_det["Ativo"] == ativo_nome) & (df_det["Semana"] == semana_det_escolhida)].copy()
+    if sub_d.empty:
+        continue
+
+    spot_a = float(sub_d["Spot"].iloc[0])
+    dte_s = int(sub_d["DTE"].min())
+    sub_d["Strike_R$"] = (spot_a * (1 + sub_d["Faixa_Limpa_%"] / 100.0)).round(2)
+
+    calls_d = sub_d[sub_d["Tipo"] == "Call"].groupby(["Strike_R$", "Pontos_IFNC"]).agg(
+        OI_Call=("OI", "sum"),
+        GEX_Call=("GEX_OI", "sum"),
+        Vol_Call=("Vol", "sum")
+    )
+    puts_d = sub_d[sub_d["Tipo"] == "Put"].groupby(["Strike_R$", "Pontos_IFNC"]).agg(
+        OI_Put=("OI", "sum"),
+        GEX_Put=("GEX_OI", "sum"),
+        Vol_Put=("Vol", "sum")
+    )
+    iv_d = sub_d.groupby(["Strike_R$", "Pontos_IFNC"])["IV_%"].mean().rename("IV_%")
+
+    grade_full = calls_d.join(puts_d, how="outer").join(iv_d).fillna(0).reset_index()
+    grade_full["Net_GEX"] = grade_full["GEX_Call"] + grade_full["GEX_Put"]
+    grade_full["Vol_Total"] = grade_full["Vol_Call"] + grade_full["Vol_Put"]
+    grade_full = grade_full.sort_values("Strike_R$", ascending=False)
+
+    with cols_det[idx_d % 2]:
+        st.markdown(f"**🔎 {ativo_nome} (Todos os Strikes)** — Spot: `R$ {spot_a:.2f}` | `{semana_det_escolhida} ({dte_s}d)`")
+        st.dataframe(
+            grade_full[["Strike_R$", "Pontos_IFNC", "OI_Call", "OI_Put", "GEX_Call", "GEX_Put", "Net_GEX", "Vol_Total", "IV_%"]].style.format({
+                "Strike_R$": "R$ {:.2f}",
+                "Pontos_IFNC": "{:,.0f}",
+                "OI_Call": "{:,.0f}",
+                "OI_Put": "{:,.0f}",
+                "GEX_Call": "{:+.2f} M",
+                "GEX_Put": "{:+.2f} M",
+                "Net_GEX": "{:+.2f} M",
+                "Vol_Total": "{:,.0f}",
+                "IV_%": "{:.1f}%"
+            }),
+            use_container_width=True,
+            hide_index=True,
+            height=300
+        )
 
 
 st.write("")
