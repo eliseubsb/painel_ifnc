@@ -106,7 +106,6 @@ def carregar_dados(taxa_selic, choque_spot_pct):
         if registros:
             return pd.DataFrame(registros), f"Dados Reais B3 ({data_ref}) + Cotacoes Live"
 
-    # Fallback: Simulador caso o arquivo da B3 ainda nao tenha rodado
     np.random.seed(42)
     registros = []
     for ativo, cfg in ATIVOS_CONFIG.items():
@@ -136,7 +135,6 @@ def carregar_dados(taxa_selic, choque_spot_pct):
                     })
     return pd.DataFrame(registros), "Modo Simulacao + Cotacoes Live (Aguardando 1a execucao B3)"
 
-# --- CONTROLES ---
 st.sidebar.header("Filtros IFNC")
 horizontes = st.sidebar.multiselect(
     "Horizonte:",
@@ -209,7 +207,7 @@ with tab3:
     fig_vol = go.Figure()
     fig_vol.add_trace(go.Scatter(x=df_calls.index, y=df_calls["IV_Media"], mode="lines+markers", name="IV Calls", line=dict(color="#00C805")))
     fig_vol.add_trace(go.Scatter(x=df_puts.index, y=df_puts["IV_Media"], mode="lines+markers", name="IV Puts", line=dict(color="#FF3B30")))
-fig_vol.add_vline(x=0, line_dash="dash", line_color="yellow")
+    fig_vol.add_vline(x=0, line_dash="dash", line_color="yellow")
 fig_vol.update_layout(title="Skew de Volatilidade (%)", template="plotly_dark", height=420)
 st.plotly_chart(fig_vol, use_container_width=True)
 st.subheader("🏦 Ativos do IFNC")
@@ -220,3 +218,5 @@ Net_DEX_M=("DEX_M", "sum"),
 IV_Media=("IV_%", "mean")
 ).reset_index()
 st.dataframe(df_resumo.style.format({"Spot": "R$ {:.2f}", "Net_GEX_M": "{:,.2f} M", "Net_DEX_M": "{:,.2f} M", "IV_Media": "{:.1f}%"}), use_container_width=True, hide_index=True)
+
+---
