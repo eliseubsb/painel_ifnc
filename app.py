@@ -523,36 +523,47 @@ codigo_ntsl = f"""// ==========================================================
 // Regime Atual: {regime_str} | GEX Liq: R$ {net_gex:,.1f}M
 // ==========================================================
 input
-  CallWall({p_cw});      // Resistencia / Rejeicao (Acelera se romper)
-  PutWall({p_pw});       // Suporte / Absorcao (Acelera se perder)
-  GammaFlip({p_gf});     // Divisor de Regime (Acima=Trava / Abaixo=Acelera)
-  MaxPain({p_mp});       // Ima de Vencimento
-  AlvoSuperior({p_sup}); // Limite Superior Volatilidade (1σ)
-  AlvoInferior({p_inf}); // Limite Inferior Volatilidade (1σ)
-  ColorirCandles(Verdadeiro);
+  CallWall({p_cw});
+  PutWall({p_pw});
+  GammaFlip({p_gf});
+  PontoEquilibrio({p_mp});
+  AlvoSuperior({p_sup});
+  AlvoInferior({p_inf});
 
 begin
-  // Plota as linhas institucionais na escala de preco do Profit
+  // Plota as 6 linhas institucionais
   Plot(CallWall);
   Plot2(PutWall);
   Plot3(GammaFlip);
-  Plot4(MaxPain);
+  Plot4(PontoEquilibrio);
   Plot5(AlvoSuperior);
   Plot6(AlvoInferior);
 
-  // Regra de Coloracao em Tempo Real no Grafico
-  if (ColorirCandles) then
+  // Define as cores e espessuras automaticamente
+  SetPlotColor(1, clLime);
+  SetPlotWidth(1, 2);
+
+  SetPlotColor(2, clRed);
+  SetPlotWidth(2, 2);
+
+  SetPlotColor(3, clAqua);
+  SetPlotWidth(3, 2);
+
+  SetPlotColor(4, clFuchsia);
+  SetPlotStyle(4, 2);
+
+  SetPlotColor(5, clGray);
+  SetPlotStyle(5, 2);
+
+  SetPlotColor(6, clGray);
+  SetPlotStyle(6, 2);
+
+  // Escreve o nome de cada regiao no ultimo candle do grafico
+  if (LastBarOnChart) then
   begin
-    if (Fechamento > CallWall) then
-      PaintBar(clLime)       // Rompimento de Call Wall -> Gamma Squeeze (Alta)
-    else if (Fechamento < PutWall) then
-      PaintBar(clRed)        // Perda de Put Wall -> Aceleracao Vendedora (Baixa)
-    else if (Fechamento < GammaFlip) then
-      PaintBar(clWebOrange)  // Zona Short Gamma -> Alta Volatilidade
-    else
-      PaintBar(clSilver);    // Zona Long Gamma -> Mercado Travado / Rejeicao nas Paredes
+    PlotText("CALL WALL (Rejeicao / Squeeze)", clLime, 2, 9, CallWall);
+    PlotText("PUT WALL (Suporte / Aceleracao)", clRed, 0, 9, PutWall);
+    PlotText("GAMMA FLIP (Virada de Regime)", clAqua, 2, 9, GammaFlip);
   end;
 end;"""
-
-with col_p2:
-    st.code(codigo_ntsl, language="pascal")
+scal")
