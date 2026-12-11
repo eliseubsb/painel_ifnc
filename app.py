@@ -7,7 +7,21 @@ from scipy.optimize import brentq
 import plotly.graph_objects as go
 import yfinance as yf
 
-st.set_page_config(page_title="Monitor IFNC Mobile", page_icon="📊", layout="wide", initial_sidebar_state="collapsed")
+st.set_page_config(page_title="Terminal Gamma IFNC", page_icon="⚡", layout="wide", initial_sidebar_state="collapsed")
+
+st.markdown("""
+<style>
+    .stApp { background-color: #0B0E14; color: #E2E8F0; }
+    div[data-testid="stMetric"] {
+        background-color: #131722;
+        border: 1px solid #2A2E39;
+        padding: 12px 14px;
+        border-radius: 8px;
+    }
+    div[data-testid="stMetricLabel"] { color: #94A3B8 !important; font-size: 0.82rem !important; }
+    div[data-testid="stMetricValue"] { color: #F8FAFC !important; font-size: 1.35rem !important; font-weight: 700 !important; }
+</style>
+""", unsafe_allow_html=True)
 
 ATIVOS_CONFIG = {
     "ITUB4": {"yf": "ITUB4.SA", "spot_fb": 34.50, "peso": 0.24, "iv_base": 0.26},
@@ -83,7 +97,7 @@ def carregar_dados(taxa_selic, choque_spot_pct):
             sinal = 1 if row["Tipo"] == "Call" else -1
             registros.append({"Ativo": ativo, "Spot": spot_atual, "Tipo": row["Tipo"], "DTE": dte, "Horizonte": horizonte, "Strike": strike, "Faixa_Spot_%": faixa, "Pontos_IFNC": pontos_ifnc, "OI_Abs": oi, "IV_%": iv * 100, "Delta": delta, "DEX_M": (oi * delta * spot_atual) / 1e6, "GEX_M": (sinal * oi * gamma * (spot_atual ** 2) * 0.01) / 1e6})
         if registros:
-            return pd.DataFrame(registros), ifnc_atual, f"Dados Reais B3 ({data_ref}) + Cotacoes Live"
+            return pd.DataFrame(registros), ifnc_atual, f"B3 Oficial ({data_ref}) + Live"
 
     np.random.seed(42)
     registros = list()
@@ -107,14 +121,29 @@ def carregar_dados(taxa_selic, choque_spot_pct):
                     delta = norm.cdf(d1) if tipo == "Call" else norm.cdf(d1) - 1.0
                     sinal = 1 if tipo == "Call" else -1
                     registros.append({"Ativo": ativo, "Spot": spot_atual, "Tipo": tipo, "DTE": dte, "Horizonte": horizonte, "Strike": strike, "Faixa_Spot_%": faixa, "Pontos_IFNC": pontos_ifnc, "OI_Abs": oi, "IV_%": iv * 100, "Delta": delta, "DEX_M": (oi * delta * spot_atual) / 1e6, "GEX_M": (sinal * oi * gamma * (spot_atual ** 2) * 0.01) / 1e6})
-    return pd.DataFrame(registros), ifnc_atual, "Modo Simulacao + Cotacoes Live"
-st.sidebar.header("Filtros IFNC")
-horizontes = st.sidebar.multiselect("Horizonte:", ("Day Trade (0-5 DTE)", "Swing Trade (6-25 DTE)", "Estruturacao (>25 DTE)"), default=("Day Trade (0-5 DTE)", "Swing Trade (6-25 DTE)"))
-ativos = st.sidebar.multiselect("Ativos:", list(ATIVOS_CONFIG.keys()), default=list(ATIVOS_CONFIG.keys()))
-ifnc_manual = st.sidebar.number_input("Sobrescrever Pontos IFNC (0 = auto):", min_value=0, max_value=50000, value=0, step=50)
-choque = st.sidebar.slider("Ajuste Manual Spot (%):", -5.0, 5.0, 0.0, 0.25)
+    return pd.DataFrame(registros), ifnc_atual, "Sintetico + Cotacoes Live"
+
+def calcular_max_pain(df_sub):
+    niveis = sorted(df_sub["Pontos_IFNC"].unique())
+    if not niveis:
+        return 0
+    calls = df_sub[df_sub["Tipo"] == "Call"]
+    puts = df_sub[df_sub["Tipo"] == "Put"]
+    melhor_nivel, menor_dor = niveis[0], float("inf")
+    for p in niveis:
+        dor_call = ((p - calls["Pontos_IFNC"]).clip(lower=0) * calls["OI_Abs"]).sum()
+        dor_put = ((puts["Pontos_IFNC"] - p).clip(lower=0) * puts["OI_Abs"]).sum()
+        if dor_call + dor_put < menor_dor:
+            menor_dor = dor_call + dor_put
+            melhor_nivel = p
+    return int(melhor_nivel)
+st.sidebar.header("⚡ Terminal IFNC")
+horizontes = st.sidebar.multiselect("Vencimento (DTE):", ("Day Trade (0-5 DTE)", "Swing Trade (6-25 DTE)", "Estruturacao (>25 DTE)"), default=("Day Trade (0-5 DTE)", "Swing Trade (6-25 DTE)"))
+ativos = st.sidebar.multiselect("Cesta IFNC:", list(ATIVOS_CONFIG.keys()), default=list(ATIVOS_CONFIG.keys()))
+ifnc_manual = st.sidebar.number_input("Pontos IFNC Atual (0 = auto):", min_value=0, max_value=50000, value=0, step=50)
+choque = st.sidebar.slider("Simular Variacao (%):", -5.0, 5.0, 0.0, 0.25)
 selic = st.sidebar.slider("Selic (% a.a.):", 8.0, 16.0, 12.25, 0.25) / 100.0
-if st.sidebar.button("Atualizar Cotacoes Agora"):
+if st.sidebar.button("Atualizar Agora"):
     st.cache_data.clear()
 
 df_raw, ifnc_auto, status_fonte = carregar_dados(selic, choque)
@@ -122,11 +151,11 @@ ifnc_ref = float(ifnc_manual) if ifnc_manual > 0 else ifnc_auto
 df_raw["Pontos_IFNC"] = (ifnc_ref * (1 + df_raw["Faixa_Spot_%"] / 100.0)).round(0).astype(int)
 df = df_raw[(df_raw["Horizonte"].isin(horizontes)) & (df_raw["Ativo"].isin(ativos)) & (df_raw["Faixa_Spot_%"].between(-8.0, 8.0))]
 
-st.title("📊 Monitor IFNC — Pontos & Gregas")
-st.caption(f"IFNC Base: {ifnc_ref:,.0f} pts | {status_fonte}")
+st.markdown(f"### ⚡ Terminal Gamma — IFNC Sintetico ({int(ifnc_ref):,} pts)".replace(",", "."))
+st.caption(f"Fonte: {status_fonte} | Peso: ITUB4, B3SA3, BBDC4, BPAC11, BBAS3, BBSE3")
 
 if df.empty:
-    st.warning("Ajuste os filtros na barra lateral.")
+    st.warning("Selecione pelo menos um horizonte e um ativo.")
     st.stop()
 
 df_faixa = df.groupby(["Pontos_IFNC", "Faixa_Spot_%", "Tipo"]).agg(GEX_M=("GEX_M", "sum"), DEX_M=("DEX_M", "sum"), OI_Abs=("OI_Abs", "sum"), IV_Media=("IV_%", "mean")).reset_index()
@@ -140,47 +169,70 @@ cw_pct = df_calls.loc[cw_pts, "Faixa_Spot_%"] if not df_calls.empty else 0.0
 pw_pts = int(df_puts["GEX_M"].idxmin()) if not df_puts.empty else int(ifnc_ref)
 pw_pct = df_puts.loc[pw_pts, "Faixa_Spot_%"] if not df_puts.empty else 0.0
 gf_pts = int(net_faixa.abs().idxmin())
+mp_pts = calcular_max_pain(df)
+oi_call_tot = df[df["Tipo"] == "Call"]["OI_Abs"].sum()
+oi_put_tot = df[df["Tipo"] == "Put"]["OI_Abs"].sum()
+pcr = (oi_put_tot / oi_call_tot) if oi_call_tot > 0 else 0.0
 
-c1, c2, c3, c4 = st.columns(4)
-c1.metric("Net GEX", f"R$ {net_gex:,.1f} M", delta="Vol Baixa (+)" if net_gex >= 0 else "Vol Alta (-)")
-c2.metric("Call Wall (Resistencia)", f"{cw_pts:,} pts".replace(",", "."), delta=f"{cw_pct:+.1f}%")
-c3.metric("Put Wall (Suporte)", f"{pw_pts:,} pts".replace(",", "."), delta=f"{pw_pct:+.1f}%")
-c4.metric("Gamma Flip", f"{gf_pts:,} pts".replace(",", "."), delta=f"Atual: {int(ifnc_ref):,}".replace(",", "."))
+c1, c2, c3, c4, c5, c6 = st.columns(6)
+c1.metric("Net GEX", f"R$ {net_gex:,.1f} M", delta="Vol Comprimida" if net_gex >= 0 else "Vol Expansiva")
+c2.metric("Call Wall", f"{cw_pts:,}".replace(",", "."), delta=f"{cw_pct:+.1f}%")
+c3.metric("Put Wall", f"{pw_pts:,}".replace(",", "."), delta=f"{pw_pct:+.1f}%")
+c4.metric("Gamma Flip", f"{gf_pts:,}".replace(",", "."), delta=f"{((gf_pts/ifnc_ref)-1)*100:+.1f}%")
+c5.metric("Max Pain", f"{mp_pts:,}".replace(",", "."), delta=f"{((mp_pts/ifnc_ref)-1)*100:+.1f}%")
+c6.metric("Put/Call Ratio", f"{pcr:.2f}", delta="Defensivo" if pcr > 1 else "Otimista")
 
-tab1, tab2, tab3 = st.tabs(("🎯 GEX & DEX (Pontos)", "📦 Open Interest", "📈 Volatilidade"))
+st.divider()
+
+tab1, tab2, tab3 = st.tabs(("⚡ Gamma & Delta Exposure", "📊 Open Interest (OI)", "📈 Volatility Skew"))
+
+layout_base = dict(
+    paper_bgcolor="#0B0E14",
+    plot_bgcolor="#131722",
+    font=dict(color="#E2E8F0", size=12),
+    xaxis=dict(gridcolor="#1E222D", zerolinecolor="#475569"),
+    yaxis=dict(gridcolor="#1E222D", zerolinecolor="#475569"),
+    legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
+    margin=dict(l=10, r=15, t=55, b=15)
+)
 
 with tab1:
-    fig_gex = go.Figure()
-    fig_gex.add_trace(go.Bar(y=df_calls.index, x=df_calls["GEX_M"], name="Call GEX", orientation="h", marker_color="#00C805"))
-    fig_gex.add_trace(go.Bar(y=df_puts.index, x=df_puts["GEX_M"], name="Put GEX", orientation="h", marker_color="#FF3B30"))
-    fig_gex.add_trace(go.Scatter(y=net_faixa.index, x=net_faixa.values, name="Net GEX", mode="lines+markers", line=dict(color="#00D4FF", width=2)))
-    fig_gex.add_hline(y=ifnc_ref, line_dash="dash", line_color="yellow", annotation_text=f"IFNC {int(ifnc_ref)}")
-    fig_gex.update_layout(title="GEX por Pontuacao do IFNC", yaxis_title="Pontos IFNC", barmode="relative", template="plotly_dark", height=480)
-    st.plotly_chart(fig_gex, use_container_width=True)
+    col1, col2 = st.columns(2)
+    with col1:
+        fig_gex = go.Figure()
+        fig_gex.add_trace(go.Bar(y=df_calls.index, x=df_calls["GEX_M"], name="Call GEX", orientation="h", marker_color="#00E676"))
+        fig_gex.add_trace(go.Bar(y=df_puts.index, x=df_puts["GEX_M"], name="Put GEX", orientation="h", marker_color="#FF1744"))
+        fig_gex.add_trace(go.Scatter(y=net_faixa.index, x=net_faixa.values, name="Net GEX", mode="lines+markers", line=dict(color="#00E5FF", width=2.5)))
+        fig_gex.add_hline(y=ifnc_ref, line_dash="solid", line_color="#FFD600", line_width=2, annotation_text=f"Spot {int(ifnc_ref)}")
+        fig_gex.add_hline(y=gf_pts, line_dash="dash", line_color="#00E5FF", annotation_text=f"Flip {gf_pts}")
+        fig_gex.update_layout(title="Gamma Exposure (GEX) — Pontos IFNC", xaxis_title="R$ Milhoes", yaxis_title="Pontos IFNC", barmode="relative", height=520, **layout_base)
+        st.plotly_chart(fig_gex, use_container_width=True)
 
-    fig_dex = go.Figure()
-    fig_dex.add_trace(go.Bar(y=df_calls.index, x=df_calls["DEX_M"], name="Call DEX", orientation="h", marker_color="#2E86C1"))
-    fig_dex.add_trace(go.Bar(y=df_puts.index, x=df_puts["DEX_M"], name="Put DEX", orientation="h", marker_color="#E67E22"))
-    fig_dex.add_hline(y=ifnc_ref, line_dash="dash", line_color="yellow", annotation_text=f"IFNC {int(ifnc_ref)}")
-    fig_dex.update_layout(title="DEX por Pontuacao do IFNC", yaxis_title="Pontos IFNC", barmode="relative", template="plotly_dark", height=480)
-    st.plotly_chart(fig_dex, use_container_width=True)
+    with col2:
+        fig_dex = go.Figure()
+        fig_dex.add_trace(go.Bar(y=df_calls.index, x=df_calls["DEX_M"], name="Call DEX", orientation="h", marker_color="#2979FF"))
+        fig_dex.add_trace(go.Bar(y=df_puts.index, x=df_puts["DEX_M"], name="Put DEX", orientation="h", marker_color="#FF9100"))
+        fig_dex.add_hline(y=ifnc_ref, line_dash="solid", line_color="#FFD600", line_width=2, annotation_text=f"Spot {int(ifnc_ref)}")
+        fig_dex.update_layout(title="Delta Exposure (DEX) — Pontos IFNC", xaxis_title="R$ Milhoes", yaxis_title="Pontos IFNC", barmode="relative", height=520, **layout_base)
+        st.plotly_chart(fig_dex, use_container_width=True)
 
 with tab2:
     fig_oi = go.Figure()
-    fig_oi.add_trace(go.Bar(x=df_calls.index, y=df_calls["OI_Abs"], name="Calls", marker_color="#00C805"))
-    fig_oi.add_trace(go.Bar(x=df_puts.index, y=df_puts["OI_Abs"], name="Puts", marker_color="#FF3B30"))
-    fig_oi.add_vline(x=ifnc_ref, line_dash="dash", line_color="yellow")
-    fig_oi.update_layout(title="Open Interest por Pontuacao do IFNC", xaxis_title="Pontos IFNC", barmode="group", template="plotly_dark", height=420)
+    fig_oi.add_trace(go.Bar(x=df_calls.index, y=df_calls["OI_Abs"], name="Calls OI", marker_color="#00E676"))
+    fig_oi.add_trace(go.Bar(x=df_puts.index, y=df_puts["OI_Abs"], name="Puts OI", marker_color="#FF1744"))
+    fig_oi.add_vline(x=ifnc_ref, line_dash="solid", line_color="#FFD600", annotation_text="Spot")
+    fig_oi.add_vline(x=mp_pts, line_dash="dash", line_color="#AA00FF", annotation_text=f"Max Pain {mp_pts}")
+    fig_oi.update_layout(title="Mapa de Open Interest por Nivel do IFNC", xaxis_title="Pontos IFNC", yaxis_title="Contratos", barmode="group", height=460, **layout_base)
     st.plotly_chart(fig_oi, use_container_width=True)
 
 with tab3:
     fig_vol = go.Figure()
-    fig_vol.add_trace(go.Scatter(x=df_calls.index, y=df_calls["IV_Media"], mode="lines+markers", name="IV Calls", line=dict(color="#00C805")))
-    fig_vol.add_trace(go.Scatter(x=df_puts.index, y=df_puts["IV_Media"], mode="lines+markers", name="IV Puts", line=dict(color="#FF3B30")))
-    fig_vol.add_vline(x=ifnc_ref, line_dash="dash", line_color="yellow")
-    fig_vol.update_layout(title="Skew de Volatilidade por Pontuacao do IFNC", xaxis_title="Pontos IFNC", template="plotly_dark", height=420)
+    fig_vol.add_trace(go.Scatter(x=df_calls.index, y=df_calls["IV_Media"], mode="lines+markers", name="IV Calls (%)", line=dict(color="#00E676", width=3)))
+    fig_vol.add_trace(go.Scatter(x=df_puts.index, y=df_puts["IV_Media"], mode="lines+markers", name="IV Puts (%)", line=dict(color="#FF1744", width=3)))
+    fig_vol.add_vline(x=ifnc_ref, line_dash="solid", line_color="#FFD600", annotation_text="ATM")
+    fig_vol.update_layout(title="Curva de Volatilidade Implicita (Skew IFNC)", xaxis_title="Pontos IFNC", yaxis_title="IV (%)", height=460, **layout_base)
     st.plotly_chart(fig_vol, use_container_width=True)
 
-st.subheader("Ativos do IFNC")
-df_resumo = df.groupby("Ativo").agg(Spot=("Spot", "first"), Net_GEX_M=("GEX_M", "sum"), Net_DEX_M=("DEX_M", "sum"), IV_Media=("IV_%", "mean")).reset_index()
-st.dataframe(df_resumo.style.format({"Spot": "R$ {:.2f}", "Net_GEX_M": "{:,.2f} M", "Net_DEX_M": "{:,.2f} M", "IV_Media": "{:.1f}%"}), use_container_width=True, hide_index=True)
+st.subheader("🏦 Decomposicao por Ativo")
+df_resumo = df.groupby("Ativo").agg(Spot=("Spot", "first"), Net_GEX_M=("GEX_M", "sum"), Net_DEX_M=("DEX_M", "sum"), OI_Total=("OI_Abs", "sum"), IV_Media=("IV_%", "mean")).reset_index()
+st.dataframe(df_resumo.style.format({"Spot": "R$ {:.2f}", "Net_GEX_M": "R$ {:,.2f} M", "Net_DEX_M": "R$ {:,.2f} M", "OI_Total": "{:,.0f}", "IV_Media": "{:.1f}%"}), use_container_width=True, hide_index=True)
