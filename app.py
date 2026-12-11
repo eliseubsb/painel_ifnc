@@ -515,23 +515,21 @@ begin
   Plot5(Pressao_DEX);
   Plot6(Teto_Vol_IV);
 
-  // Define Cores e Nomes na Regua de Precos a Direita
-  SetPlotColor(1, clLime);    SetPlotWidth(1, 3); SetPlotName(1, "{nome_curto} CALL GEX");
-  SetPlotColor(2, clRed);     SetPlotWidth(2, 3); SetPlotName(2, "{nome_curto} PUT GEX");
-  SetPlotColor(3, clAqua);    SetPlotWidth(3, 2); SetPlotName(3, "{nome_curto} GAMMA FLIP");
-  SetPlotColor(4, clYellow);  SetPlotStyle(4, 2); SetPlotName(4, "{nome_curto} MAIOR OI");
-  SetPlotColor(5, clFuchsia); SetPlotStyle(5, 2); SetPlotName(5, "{nome_curto} MAIOR DEX");
-  SetPlotColor(6, clGray);    SetPlotStyle(6, 2); SetPlotName(6, "{nome_curto} TETO VOL");
+  SetPlotColor(1, clLime);    SetPlotWidth(1, 3);
+  SetPlotColor(2, clRed);     SetPlotWidth(2, 3);
+  SetPlotColor(3, clAqua);    SetPlotWidth(3, 2);
+  SetPlotColor(4, clYellow);  SetPlotStyle(4, 2);
+  SetPlotColor(5, clFuchsia); SetPlotStyle(5, 2);
+  SetPlotColor(6, clGray);    SetPlotStyle(6, 2);
 
-  // Escreve o rotulo fixo no candle atual (BarStatus = 2)
-  if (BarStatus = 2) then
+  if (LastBarOnChart) then
   begin
-    PlotText("{nome_curto} CALL GEX", clLime, 2, 9, CallWall_GEX);
-    PlotText("{nome_curto} PUT GEX", clRed, 0, 9, PutWall_GEX);
-    PlotText("{nome_curto} GAMMA FLIP", clAqua, 2, 9, GammaFlip);
-    PlotText("{nome_curto} MAIOR OI", clYellow, 0, 8, Concentracao_OI);
-    PlotText("{nome_curto} MAIOR DEX", clFuchsia, 2, 8, Pressao_DEX);
-    PlotText("{nome_curto} TETO VOL", clGray, 0, 8, Teto_Vol_IV);
+    PlotText("{nome_curto} CALL GEX", clLime, 2, 10, CallWall_GEX);
+    PlotText("{nome_curto} PUT GEX", clRed, 0, 10, PutWall_GEX);
+    PlotText("{nome_curto} GAMMA FLIP", clAqua, 2, 10, GammaFlip);
+    PlotText("{nome_curto} MAIOR OI", clYellow, 0, 9, Concentracao_OI);
+    PlotText("{nome_curto} MAIOR DEX", clFuchsia, 2, 9, Pressao_DEX);
+    PlotText("{nome_curto} TETO VOL", clGray, 0, 9, Teto_Vol_IV);
   end;
 end;"""
 
