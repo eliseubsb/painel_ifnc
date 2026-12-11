@@ -402,78 +402,57 @@ fig_profit.add_trace(go.Scatter(
 fig_profit.add_trace(go.Scatter(x=eixo_x_hist, y=hist_ifnc, mode="lines", name="Preco IFNC (Historico)", line=dict(color="#FFFFFF", width=2.5)))
 fig_profit.add_trace(go.Scatter(x=eixo_x_fut, y=proj_alta, mode="lines", name=f"Projecao Call Wall ({cw_pts:,})".replace(",", "."), line=dict(color="#00E676", width=2.5, dash="dash")))
 fig_profit.add_trace(go.Scatter(x=eixo_x_fut, y=proj_alvo_gex, mode="lines", name=f"Atracao Gamma Flip ({gf_pts:,})".replace(",", "."), line=dict(color="#00E5FF", width=2, dash="dot")))
-fig_profit.add_trace(go.Scatter(x=eixo_x_fut, y=proj_baixa, mode="lines", name=f"Projecao Put Wall ({pw_pts:,})".replace(",", "."), line=dict(color="#FF1744", width=2.5, dash="dash")))
-
-fig_profit.add_hline(y=cw_pts, line_dash="solid", line_color="#00E676", line_width=1.5, annotation_text=f"CALL WALL: {cw_pts:,}".replace(",", "."), annotation_position="top left", annotation_font=dict(color="#00E676"))
-fig_profit.add_hline(y=ifnc_ref, line_dash="solid", line_color="#FFD600", line_width=2, annotation_text=f"IFNC ATUAL: {int(ifnc_ref):,}".replace(",", "."), annotation_position="top left", annotation_font=dict(color="#FFD600"))
-fig_profit.add_hline(y=gf_pts, line_dash="dash", line_color="#00E5FF", line_width=1.2, annotation_text=f"GAMMA FLIP: {gf_pts:,}".replace(",", "."), annotation_position="bottom left", annotation_font=dict(color="#00E5FF"))
-fig_profit.add_hline(y=pw_pts, line_dash="solid", line_color="#FF1744", line_width=1.5, annotation_text=f"PUT WALL: {pw_pts:,}".replace(",", "."), annotation_position="bottom left", annotation_font=dict(color="#FF1744"))
-fig_profit.add_vline(x=0, line_dash="dot", line_color="#475569", line_width=1.5)
-
-fig_profit.update_layout(
-    paper_bgcolor="#090C10", plot_bgcolor="#0D1117",
-    font=dict(color="#F8FAFC", size=12),
-    height=520,
-xaxis=dict(title="← Passado (Candles) | Agora (0) | Projecao Futura →", gridcolor="#161B22", zeroline=False, showticklabels=False),
-yaxis=dict(side="right", title="Escala de Preco IFNC (Pontos)", gridcolor="#1C2128", tickformat=",.0f", tickfont=dict(size=13, color="#FFFFFF")),
-legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0),
-hovermode="x unified",
-margin=dict(l=15, r=75, t=55, b=25)
+    xaxis=dict(title="← Passado (Candles) | Agora (0) | Projecao Futura →", gridcolor="#161B22", zeroline=False, showticklabels=False),
+    yaxis=dict(side="right", title="Escala de Preco IFNC (Pontos)", gridcolor="#1C2128", tickformat=",.0f", tickfont=dict(size=13, color="#FFFFFF")),
+    legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0),
+    hovermode="x unified",
+    margin=dict(l=15, r=75, t=55, b=25)
 )
+
 st.plotly_chart(fig_profit, use_container_width=True)
+
 st.write("")
 st.markdown("### 🧭 LEITURA OPERACIONAL DINAMICA — O QUE ESPERAR DO IFNC")
+
 regime_atual = "ESTABILIZADOR (Long Gamma)" if net_gex >= 0 else "ACELERADOR (Short Gamma)"
 vies_fluxo = "COMPRADOR (DEX Positivo)" if net_dex >= 0 else "VENDEDOR (DEX Negativo)"
 dist_cw = cw_pts - int(ifnc_ref)
 dist_pw = int(ifnc_ref) - pw_pts
+
 c_alta, c_baixa, c_virada = st.columns(3)
+
 with c_alta:
-st.markdown(f"""
+    st.markdown(f"""<div class="legend-box" style="border: 1px solid #00E676;">
+    <b style="color:#00E676; font-size:0.95rem;">▲ CENARIO DE ALTA (Rumo a {cw_pts:,} pts)</b><br><br>
+    • <b>Alvo / Resistencia (Call Wall):</b> <b>{cw_pts:,} pts</b> (+{dist_cw:,} pts do atual).<br>
+    • <b>Comportamento Esperado:</b> Regime <b>{regime_atual}</b>; perto de <b>{cw_pts:,} pts</b> os dealers vendem bancos para travar hedge, gerando exaustao.<br>
+    • <b>Rompimento (Squeeze):</b> Fechamento acima de <b>{cw_pts:,} pts</b> acelera rumo a <b>{banda_sup:,} pts</b>.
+    </div>""".replace(",", "."), unsafe_allow_html=True)
 
-▲ CENARIO DE ALTA (Rumo a {cw_pts:,} pts)
-
-
-• Alvo / Resistencia (Call Wall): {cw_pts:,} pts (+{dist_cw:,} pts do atual).
-
-• Comportamento Esperado: Como o regime esta {regime_atual}, ao se aproximar de {cw_pts:,} pts os Market Makers tendem a vender acoes dos bancos para travar o hedge, gerando exaustao e defesa institucional.
-
-• Gatilho de Rompimento (Gamma Squeeze): Se romper e fechar acima de {cw_pts:,} pts com aumento de CALL Vol/OI, os dealers sao forcados a recomprar delta, acelerando a alta para a borda superior do cone ({banda_sup:,} pts).
-
-""".replace(",", "."), unsafe_allow_html=True)
 with c_baixa:
-st.markdown(f"""
+    st.markdown(f"""<div class="legend-box" style="border: 1px solid #FF1744;">
+    <b style="color:#FF1744; font-size:0.95rem;">▼ CENARIO DE BAIXA (Rumo a {pw_pts:,} pts)</b><br><br>
+    • <b>Suporte Principal (Put Wall):</b> <b>{pw_pts:,} pts</b> (-{dist_pw:,} pts do atual).<br>
+    • <b>Comportamento Esperado:</b> Acima de <b>{gf_pts:,} pts</b> (Gamma Flip), quedas ate <b>{pw_pts:,} pts</b> encontram recompra passiva dos dealers.<br>
+    • <b>Risco de Aceleracao:</b> Perder <b>{pw_pts:,} pts</b> acelera a queda rumo a <b>{banda_inf:,} pts</b>.
+    </div>""".replace(",", "."), unsafe_allow_html=True)
 
-▼ CENARIO DE BAIXA (Rumo a {pw_pts:,} pts)
-
-
-• Suporte Principal (Put Wall): {pw_pts:,} pts (-{dist_pw:,} pts do atual).
-
-• Comportamento Esperado: Enquanto o IFNC trabalhar acima de {gf_pts:,} pts (Gamma Flip), quedas ate {pw_pts:,} pts encontram recompra passiva dos dealers, favorecendo repiques tecnicos nos bancos.
-
-• Risco de Aceleracao: Se perder {pw_pts:,} pts com fluxo vendedor (DEX laranja dominante), o hedge se inverte e a queda ganha velocidade rumo a minima projetada ({banda_inf:,} pts).
-
-""".replace(",", "."), unsafe_allow_html=True)
 with c_virada:
-st.markdown(f"""
+    st.markdown(f"""<div class="legend-box" style="border: 1px solid #00E5FF;">
+    <b style="color:#00E5FF; font-size:0.95rem;">⚡ PONTO DE VIRADA & VOLATILIDADE</b><br><br>
+    • <b>Gamma Flip ({gf_pts:,} pts):</b> Acima dele o mercado lateraliza; abaixo dele a volatilidade expande.<br>
+    • <b>Vies Atual:</b> Fluxo <b>{vies_fluxo}</b> no cone de <b>{banda_inf:,} a {banda_sup:,} pts</b>.<br>
+    • <b>Efeito Vanna:</b> Se o DI subir e a IV disparar, barras vermelhas de Vanna geram venda automatica.
+    </div>""".replace(",", "."), unsafe_allow_html=True)
 
-⚡ PONTO DE VIRADA & VOLATILIDADE
-
-
-• Gamma Flip ({gf_pts:,} pts): Linha divisoria do mercado. Acima dela, o mercado absorve choques e lateraliza; abaixo dela, a volatilidade expande e os movimentos ficam direcionais.
-
-• Vies Atual do Painel: Fluxo {vies_fluxo} dentro do cone esperado de {banda_inf:,} a {banda_sup:,} pts.
-
-• Efeito Vanna (Noticiario/Juros): Se o DI futuro subir e a IV dos bancos disparar, observe a coluna Vanna: barras vermelhas indicam pressao extra de venda automatica no indice.
-
-""".replace(",", "."), unsafe_allow_html=True)
 st.write("")
 st.markdown("### 📟 GERADOR DE INDICADOR PARA O PROFIT (IFNC + ACOES CALL/PUT)")
-st.caption("Copie o codigo abaixo e cole no Editor de Estrategias do Profit. Inclui legendas na escala e niveis de Call/Put de cada acao.")
+
 col_p1, col_p2 = st.columns((1, 2))
 with col_p1:
-ativo_profit = st.radio("Converter niveis para qual grafico no Profit?", ("IFNC (Indice Financeiro)", "WIN / IND (Mini Indice Futuro)"))
-win_atual = st.number_input("Cotacao Atual WIN/IND (se selecionado):", min_value=50000, max_value=300000, value=167600, step=50)
+    ativo_profit = st.radio("Grafico alvo no Profit:", ("IFNC (Indice Financeiro)", "WIN / IND (Mini Indice Futuro)"))
+    win_atual = st.number_input("Cotacao Atual WIN/IND:", min_value=50000, max_value=300000, value=167600, step=50)
+
 fator_conv = (win_atual / ifnc_ref) if "WIN" in ativo_profit else 1.0
 p_cw = int(round(cw_pts * fator_conv))
 p_pw = int(round(pw_pts * fator_conv))
@@ -482,70 +461,64 @@ p_mp = int(round(ifnc_ref * fator_conv))
 p_sup = int(round(banda_sup * fator_conv))
 p_inf = int(round(banda_inf * fator_conv))
 regime_str = "LONG GAMMA (REJEICAO)" if net_gex >= 0 else "SHORT GAMMA (ACELERACAO)"
-niveis_acoes_input = []
-niveis_acoes_plot = []
-niveis_acoes_estilo = []
-niveis_acoes_texto = []
+
+niveis_inputs = list()
+niveis_plots = list()
+niveis_estilos = list()
+niveis_textos = list()
 idx_plot = 7
+
 for ativo_nome in ("ITUB4", "B3SA3", "BBDC4", "BPAC11", "BBAS3", "BBSE3"):
-sub_a = df[df["Ativo"] == ativo_nome]
-if sub_a.empty:
-continue
-sub_c = sub_a[sub_a["Tipo"] == "Call"].groupby("Pontos_IFNC")["GEX_OI"].sum()
-sub_p = sub_a[sub_a["Tipo"] == "Put"].groupby("Pontos_IFNC")["GEX_OI"].sum()
-cw_a = int(round((sub_c.idxmax() if not sub_c.empty else ifnc_ref) * fator_conv))
-pw_a = int(round((sub_p.idxmin() if not sub_p.empty else ifnc_ref) * fator_conv))
-niveis_acoes_input.append(f"  {ativo_nome}_Call({cw_a});\n  {ativo_nome}_Put({pw_a});")
-niveis_acoes_plot.append(f"  Plot{idx_plot}({ativo_nome}_Call);\n  Plot{idx_plot+1}({ativo_nome}_Put);")
-niveis_acoes_estilo.append(
-f'  SetPlotColor({idx_plot}, clTeal); SetPlotStyle({idx_plot}, 1); SetPlotName({idx_plot}, "{ativo_nome} CALL");\n'
-f'  SetPlotColor({idx_plot+1}, clMaroon); SetPlotStyle({idx_plot+1}, 1); SetPlotName({idx_plot+1}, "{ativo_nome} PUT");'
-)
-niveis_acoes_texto.append(
-f'    PlotText("{ativo_nome} CALL", clTeal, 2, 8, {ativo_nome}_Call);\n'
-f'    PlotText("{ativo_nome} PUT", clMaroon, 0, 8, {ativo_nome}_Put);'
-)
-idx_plot += 2
-bloco_inputs = "\n".join(niveis_acoes_input)
-bloco_plots = "\n".join(niveis_acoes_plot)
-bloco_estilos = "\n".join(niveis_acoes_estilo)
-bloco_textos = "\n".join(niveis_acoes_texto)
-codigo_ntsl = f"""// ==========================================================
-// INDICADOR QUANTITATIVO IFNC + ACOES (CALL/PUT/GEX/OI)
+    sub_a = df[df["Ativo"] == ativo_nome]
+    if sub_a.empty:
+        continue
+    sub_c = sub_a[sub_a["Tipo"] == "Call"].groupby("Pontos_IFNC")["GEX_OI"].sum()
+    sub_p = sub_a[sub_a["Tipo"] == "Put"].groupby("Pontos_IFNC")["GEX_OI"].sum()
+    cw_a = int(round((sub_c.idxmax() if not sub_c.empty else ifnc_ref) * fator_conv))
+    pw_a = int(round((sub_p.idxmin() if not sub_p.empty else ifnc_ref) * fator_conv))
+
+    niveis_inputs.append(f"  {ativo_nome}_Call({cw_a});\n  {ativo_nome}_Put({pw_a});")
+    niveis_plots.append(f"  Plot{idx_plot}({ativo_nome}_Call);\n  Plot{idx_plot+1}({ativo_nome}_Put);")
+    niveis_estilos.append(f'  SetPlotColor({idx_plot}, clTeal); SetPlotStyle({idx_plot}, 1); SetPlotName({idx_plot}, "{ativo_nome} CALL");\n  SetPlotColor({idx_plot+1}, clMaroon); SetPlotStyle({idx_plot+1}, 1); SetPlotName({idx_plot+1}, "{ativo_nome} PUT");')
+    niveis_textos.append(f'    PlotText("{ativo_nome} CALL", clTeal, 2, 8, {ativo_nome}_Call);\n    PlotText("{ativo_nome} PUT", clMaroon, 0, 8, {ativo_nome}_Put);')
+    idx_plot += 2
+
+codigo_ntsl = f"""// INDICADOR QUANTITATIVO IFNC + ACOES (CALL/PUT/GEX/OI)
 // Regime: {regime_str} | GEX Liq: R$ {net_gex:,.1f}M
-// ==========================================================
 input
-CallWall_IFNC({p_cw});
-PutWall_IFNC({p_pw});
-GammaFlip({p_gf});
-Equilibrio({p_mp});
-AlvoVolSup({p_sup});
-AlvoVolInf({p_inf});
-{bloco_inputs}
+  CallWall_IFNC({p_cw});
+  PutWall_IFNC({p_pw});
+  GammaFlip({p_gf});
+  Equilibrio({p_mp});
+  AlvoVolSup({p_sup});
+  AlvoVolInf({p_inf});
+{chr(10).join(niveis_inputs)}
+
 begin
-Plot(CallWall_IFNC);
-Plot2(PutWall_IFNC);
-Plot3(GammaFlip);
-Plot4(Equilibrio);
-Plot5(AlvoVolSup);
-Plot6(AlvoVolInf);
-{bloco_plots}
-SetPlotColor(1, clLime);    SetPlotWidth(1, 3); SetPlotName(1, "IFNC CALL WALL");
-SetPlotColor(2, clRed);     SetPlotWidth(2, 3); SetPlotName(2, "IFNC PUT WALL");
-SetPlotColor(3, clAqua);    SetPlotWidth(3, 2); SetPlotName(3, "GAMMA FLIP");
-SetPlotColor(4, clFuchsia); SetPlotStyle(4, 2); SetPlotName(4, "EQUILIBRIO");
-SetPlotColor(5, clGray);    SetPlotStyle(5, 2); SetPlotName(5, "ALVO VOL SUP");
-SetPlotColor(6, clGray);    SetPlotStyle(6, 2); SetPlotName(6, "ALVO VOL INF");
-{bloco_estilos}
-if (LastBarOnChart) then
-begin
-PlotText("CALL WALL IFNC (Rejeicao / Squeeze)", clLime, 2, 9, CallWall_IFNC);
-PlotText("PUT WALL IFNC (Suporte / Aceleracao)", clRed, 0, 9, PutWall_IFNC);
-PlotText("GAMMA FLIP (Virada de Regime)", clAqua, 2, 9, GammaFlip);
-PlotText("ALVO VOL SUP", clGray, 2, 8, AlvoVolSup);
-PlotText("ALVO VOL INF", clGray, 0, 8, AlvoVolInf);
-{bloco_textos}
-end;
+  Plot(CallWall_IFNC);
+  Plot2(PutWall_IFNC);
+  Plot3(GammaFlip);
+  Plot4(Equilibrio);
+  Plot5(AlvoVolSup);
+  Plot6(AlvoVolInf);
+{chr(10).join(niveis_plots)}
+
+  SetPlotColor(1, clLime);    SetPlotWidth(1, 3); SetPlotName(1, "IFNC CALL WALL");
+  SetPlotColor(2, clRed);     SetPlotWidth(2, 3); SetPlotName(2, "IFNC PUT WALL");
+  SetPlotColor(3, clAqua);    SetPlotWidth(3, 2); SetPlotName(3, "GAMMA FLIP");
+  SetPlotColor(4, clFuchsia); SetPlotStyle(4, 2); SetPlotName(4, "EQUILIBRIO");
+  SetPlotColor(5, clGray);    SetPlotStyle(5, 2); SetPlotName(5, "ALVO VOL SUP");
+  SetPlotColor(6, clGray);    SetPlotStyle(6, 2); SetPlotName(6, "ALVO VOL INF");
+{chr(10).join(niveis_estilos)}
+
+  if (LastBarOnChart) then
+  begin
+    PlotText("CALL WALL IFNC", clLime, 2, 9, CallWall_IFNC);
+    PlotText("PUT WALL IFNC", clRed, 0, 9, PutWall_IFNC);
+    PlotText("GAMMA FLIP", clAqua, 2, 9, GammaFlip);
+{chr(10).join(niveis_textos)}
+  end;
 end;"""
+
 with col_p2:
-st.code(codigo_ntsl, language="text")
+    st.code(codigo_ntsl, language="text")
