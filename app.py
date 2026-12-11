@@ -110,8 +110,7 @@ def carregar_dados(taxa_selic, choque_spot_pct):
     registros = []
     for ativo, cfg in ATIVOS_CONFIG.items():
         spot_atual = spots_live[ativo] * (1 + choque_spot_pct / 100.0)
-for dte in:
-
+        for dte in (2, 5, 12, 21, 42, 63):
             T = dte / 252.0
             horizonte = "Day Trade (0-5 DTE)" if dte <= 5 else ("Swing Trade (6-25 DTE)" if dte <= 25 else "Estruturacao (>25 DTE)")
             for m in np.arange(-0.08, 0.085, 0.005):
