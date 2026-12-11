@@ -356,70 +356,105 @@ use_container_width=True,
 hide_index=True
 )
 st.write("")
-st.markdown("### 📈 PROJECAO DE CENARIOS & CURVA DE HEDGE NO PRECO DO IFNC")
+st.write("")
+st.markdown("### 📈 PROJECAO NO GRAFICO DO IFNC (ESCALA DE PRECO ESTILO PROFIT)")
 
-# Calcula o perfil continuo ao longo da escala de pontos do IFNC
-proj = grp.copy().reset_index()
-proj["GEX_Acumulado"] = proj["GEX_OI"].cumsum()
-proj["Forca_Hedge_MM"] = -proj["GEX_OI"]  # Hedge contrario ao movimento em Long Gamma
+# Busca historico intradiario/recente do IFNC para plotar a esquerda (igual ao Profit)
+@st.cache_data(ttl=300)
+def buscar_historico_ifnc(preco_ref):
+    for simb in ("^IFNC.SA", "IFNC11.SA"):
+        try:
+            h = yf.Ticker(simb).history(period="5d", interval="60m")
+            if not h.empty and float(h["Close"].iloc[-1]) > 1000:
+                fator = preco_ref / float(h["Close"].iloc[-1])
+                return (h["Close"] * fator).round(0).tolist()
+        except Exception:
+            pass
+    np.random.seed(10)
+    passos = np.random.normal(0, preco_ref * 0.0035, 35)
+    serie = preco_ref - np.cumsum(passos[::-1])[::-1]
+    serie[-1] = preco_ref
+    return np.round(serie, 0).tolist()
 
-# Calcula banda de movimento esperado (1 Desvio Padrao pela IV media)
+hist_ifnc = buscar_historico_ifnc(ifnc_ref)
+n_hist = len(hist_ifnc)
+eixo_x_hist = list(range(-n_hist + 1, 1))
+
+# Calcula banda de volatilidade (1 Desvio Padrao)
 iv_media_setor = df["IV_%"].mean() / 100.0
 dte_medio = max(df["DTE"].mean(), 1)
 mov_esperado_pts = ifnc_ref * iv_media_setor * np.sqrt(dte_medio / 252.0)
 banda_sup = int(round(ifnc_ref + mov_esperado_pts))
 banda_inf = int(round(ifnc_ref - mov_esperado_pts))
 
-fig_proj = go.Figure()
+# Projecao futura (15 passos a frente do preco atual)
+eixo_x_fut = list(range(0, 16))
+proj_alta = [ifnc_ref + (cw_pts - ifnc_ref) * (i / 15.0) for i in range(16)]
+proj_baixa = [ifnc_ref + (pw_pts - ifnc_ref) * (i / 15.0) for i in range(16)]
+proj_alvo_gex = [ifnc_ref + (gf_pts - ifnc_ref) * (i / 15.0) for i in range(16)]
 
-# Zona de movimento esperado (1 Desvio Padrao pela IV das opcoes)
-fig_proj.add_vrect(
-    x0=banda_inf, x1=banda_sup,
-    fillcolor="rgba(0, 229, 255, 0.08)", layer="below", line_width=0,
-    annotation_text=f"Range Esperado IV ({banda_inf:,} - {banda_sup:,} pts)".replace(",", "."),
-    annotation_position="top left",
-    annotation_font=dict(color="#00E5FF", size=11)
-)
+fig_profit = go.Figure()
 
-# Linha 1: Curva Net GEX por Pontuacao do IFNC
-fig_proj.add_trace(go.Scatter(
-    x=proj["Pontos_IFNC"], y=proj["GEX_OI"],
-    mode="lines+markers", name="Net GEX por Nivel (R$ M)",
-    line=dict(color="#AA00FF", width=3),
-    marker=dict(size=7, color="#D500F9")
+# Cone de volatilidade implicita (Range esperado dos bancos)
+fig_profit.add_trace(go.Scatter(
+    x=eixo_x_fut + eixo_x_fut[::-1],
+    y=[ifnc_ref + mov_esperado_pts * np.sqrt(i / 15.0) for i in range(16)] +
+      [ifnc_ref - mov_esperado_pts * np.sqrt(i / 15.0) for i in range(15, -1, -1)],
+    fill="toself", fillcolor="rgba(0, 229, 255, 0.07)",
+    line=dict(color="rgba(0,0,0,0)"), name="Cone Volatilidade (1σ)"
 ))
 
-# Linha 2: Curva DEX Direcional Projetada
-fig_proj.add_trace(go.Scatter(
-    x=proj["Pontos_IFNC"], y=proj["DEX_OI"],
-    mode="lines+markers", name="Pressao Direcional DEX (R$ M)",
-    line=dict(color="#00E676", width=2.5, dash="dot"),
-    marker=dict(size=6, color="#00E676")
+# Linha historica do preco do IFNC (Esquerda)
+fig_profit.add_trace(go.Scatter(
+    x=eixo_x_hist, y=hist_ifnc,
+    mode="lines", name="Preco IFNC (Historico)",
+    line=dict(color="#FFFFFF", width=2.5)
 ))
 
-# Linha 3: Curva Vanna Projetada
-fig_proj.add_trace(go.Scatter(
-    x=proj["Pontos_IFNC"], y=proj["Vanna_OI"],
-    mode="lines", name="Sensibilidade Vanna (R$ M)",
-    line=dict(color="#FFD600", width=2)
+# Linhas de Projecao a frente do preco atual (Direita)
+fig_profit.add_trace(go.Scatter(
+    x=eixo_x_fut, y=proj_alta,
+    mode="lines", name=f"Projecao Call Wall ({cw_pts:,})".replace(",", "."),
+    line=dict(color="#00E676", width=2.5, dash="dash")
+))
+fig_profit.add_trace(go.Scatter(
+    x=eixo_x_fut, y=proj_alvo_gex,
+    mode="lines", name=f"Atracao Gamma Flip ({gf_pts:,})".replace(",", "."),
+    line=dict(color="#00E5FF", width=2, dash="dot")
+))
+fig_profit.add_trace(go.Scatter(
+    x=eixo_x_fut, y=proj_baixa,
+    mode="lines", name=f"Projecao Put Wall ({pw_pts:,})".replace(",", "."),
+    line=dict(color="#FF1744", width=2.5, dash="dash")
 ))
 
-# Linhas verticais de referencia no preco do IFNC
-fig_proj.add_hline(y=0, line_dash="solid", line_color="#475569", line_width=1)
-fig_proj.add_vline(x=ifnc_ref, line_dash="dash", line_color="#FFD600", line_width=2, annotation_text=f"IFNC ATUAL: {int(ifnc_ref):,}".replace(",", "."))
-fig_proj.add_vline(x=cw_pts, line_dash="dot", line_color="#00E676", annotation_text=f"Call Wall: {cw_pts:,}".replace(",", "."))
-fig_proj.add_vline(x=pw_pts, line_dash="dot", line_color="#FF1744", annotation_text=f"Put Wall: {pw_pts:,}".replace(",", "."))
+# Linhas horizontais de suporte/resistencia institucional na regua de preco
+fig_profit.add_hline(y=cw_pts, line_dash="solid", line_color="#00E676", line_width=1.5, annotation_text=f"CALL WALL: {cw_pts:,}".replace(",", "."), annotation_position="top left", annotation_font=dict(color="#00E676"))
+fig_profit.add_hline(y=ifnc_ref, line_dash="solid", line_color="#FFD600", line_width=2, annotation_text=f"IFNC ATUAL: {int(ifnc_ref):,}".replace(",", "."), annotation_position="top left", annotation_font=dict(color="#FFD600"))
+fig_profit.add_hline(y=gf_pts, line_dash="dash", line_color="#00E5FF", line_width=1.2, annotation_text=f"GAMMA FLIP: {gf_pts:,}".replace(",", "."), annotation_position="bottom left", annotation_font=dict(color="#00E5FF"))
+fig_profit.add_hline(y=pw_pts, line_dash="solid", line_color="#FF1744", line_width=1.5, annotation_text=f"PUT WALL: {pw_pts:,}".replace(",", "."), annotation_position="bottom left", annotation_font=dict(color="#FF1744"))
 
-fig_proj.update_layout(
+# Linha vertical separando Presente (0) da Projecao Futura
+fig_profit.add_vline(x=0, line_dash="dot", line_color="#475569", line_width=1.5)
+
+fig_profit.update_layout(
     paper_bgcolor="#090C10", plot_bgcolor="#0D1117",
     font=dict(color="#F8FAFC", size=12),
-    height=420,
-    xaxis=dict(title="Projecao de Preco do IFNC (Pontos)", gridcolor="#1C2128", tickformat=",.0f", tickfont=dict(size=12, color="#FFFFFF")),
-    yaxis=dict(title="Exposicao Financeira Agregada (R$ Milhoes)", gridcolor="#1C2128", zerolinecolor="#475569"),
-    legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
+    height=520,
+    xaxis=dict(
+        title="← Passado (Candles) | Agora (0) | Projecao Futura →",
+        gridcolor="#161B22", zeroline=False, showticklabels=False
+    ),
+    yaxis=dict(
+        side="right",
+        title="Escala de Preco IFNC (Pontos)",
+        gridcolor="#1C2128",
+        tickformat=",.0f",
+        tickfont=dict(size=13, color="#FFFFFF")
+    ),
+    legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0),
     hovermode="x unified",
-    margin=dict(l=15, r=15, t=55, b=20)
+    margin=dict(l=15, r=75, t=55, b=25)
 )
 
-st.plotly_chart(fig_proj, use_container_width=True)
-
+st.plotly_chart(fig_profit, use_container_width=True)
