@@ -457,81 +457,79 @@ with c_virada:
     </div>""".replace(",", "."), unsafe_allow_html=True)
 
 st.write("")
-st.markdown("### 📟 GERADOR DE INDICADOR PARA O PROFIT (POR ATIVO — ZERO ERRO)")
-st.caption("Selecione o ativo que deseja plotar no Profit. Cada ativo gera seu proprio indicador limpo com os mesmos 6 parametros.")
+st.markdown("### 📟 GERADOR DE INDICADOR PARA O PROFIT (TUDO CONVERTIDO EM PONTOS DO IFNC)")
+st.caption("Selecione o IFNC ou qualquer banco abaixo: todos os 6 niveis (Call GEX, Put GEX, Maior OI, Maior DEX, Gamma Flip e Vol) saem convertidos para a escala de pontos do IFNC.")
 
 col_p1, col_p2 = st.columns((1, 2))
 with col_p1:
     ativo_escolhido = st.selectbox(
-        "Escolha o Ativo para gerar o Indicador:",
-        ("IFNC (Indice Financeiro)", "WIN / IND (Mini Indice Futuro)", "ITUB4", "B3SA3", "BBDC4", "BPAC11", "BBAS3", "BBSE3")
+        "Escolha o Ativo para projetar no grafico do IFNC:",
+        ("IFNC (Indice Consolidado)", "ITUB4 (no IFNC)", "B3SA3 (no IFNC)", "BBDC4 (no IFNC)", "BPAC11 (no IFNC)", "BBAS3 (no IFNC)", "BBSE3 (no IFNC)")
     )
-    win_atual = st.number_input("Cotacao Atual WIN/IND (se selecionado):", min_value=50000, max_value=300000, value=167600, step=50)
+    converter_win = st.checkbox("Converter pontos do IFNC para Mini Indice (WIN)?", value=False)
+    win_atual = st.number_input("Cotacao Atual WIN (se marcado acima):", min_value=50000, max_value=300000, value=167600, step=50)
 
+fator_conv = (win_atual / ifnc_ref) if converter_win else 1.0
 regime_str = "LONG GAMMA (REJEICAO)" if net_gex >= 0 else "SHORT GAMMA (ACELERACAO)"
 
-if "IFNC" in ativo_escolhido or "WIN" in ativo_escolhido:
-    fator_conv = (win_atual / ifnc_ref) if "WIN" in ativo_escolhido else 1.0
-    nome_curto = "WIN" if "WIN" in ativo_escolhido else "IFNC"
-    p_cw = round(cw_pts * fator_conv, 0)
-    p_pw = round(pw_pts * fator_conv, 0)
-    p_gf = round(gf_pts * fator_conv, 0)
-    p_eq = round(ifnc_ref * fator_conv, 0)
-    p_sup = round(banda_sup * fator_conv, 0)
-    p_inf = round(banda_inf * fator_conv, 0)
-    fmt = "{:.0f}"
+if "IFNC (" in ativo_escolhido:
+    nome_curto = "WIN_IFNC" if converter_win else "IFNC_GERAL"
+    sub_base = df
 else:
-    nome_curto = ativo_escolhido
-    sub_a = df[df["Ativo"] == ativo_escolhido]
-    spot_a = float(sub_a["Spot"].iloc[0]) if not sub_a.empty else 30.0
-    sub_c = sub_a[sub_a["Tipo"] == "Call"].groupby("Faixa_Limpa_%")["GEX_OI"].sum()
-    sub_p = sub_a[sub_a["Tipo"] == "Put"].groupby("Faixa_Limpa_%")["GEX_OI"].sum()
-    sub_net = sub_a.groupby("Faixa_Limpa_%")["GEX_OI"].sum()
+    ticker_limpo = ativo_escolhido.split(" ")[0]
+    nome_curto = f"{ticker_limpo}_NO_WIN" if converter_win else f"{ticker_limpo}_NO_IFNC"
+    sub_base = df[df["Ativo"] == ticker_limpo]
 
-    pct_cw = float(sub_c.idxmax()) if not sub_c.empty else 2.0
-    pct_pw = float(sub_p.idxmin()) if not sub_p.empty else -2.0
-    pct_gf = float(sub_net.abs().idxmin()) if not sub_net.empty else 0.0
-    iv_a = float(sub_a["IV_%"].mean() / 100.0) if not sub_a.empty else 0.30
-    mov_a = spot_a * iv_a * np.sqrt(dte_medio / 252.0)
+# Calcula os 6 pontos estruturais ja convertidos para a escala do IFNC (ou WIN)
+sub_c_gex = sub_base[sub_base["Tipo"] == "Call"].groupby("Pontos_IFNC")["GEX_OI"].sum()
+sub_p_gex = sub_base[sub_base["Tipo"] == "Put"].groupby("Pontos_IFNC")["GEX_OI"].sum()
+sub_net_gex = sub_base.groupby("Pontos_IFNC")["GEX_OI"].sum()
+sub_oi = sub_base.groupby("Pontos_IFNC")["OI"].sum()
+sub_dex = sub_base.groupby("Pontos_IFNC")["DEX_OI"].sum().abs()
 
-    p_cw = round(spot_a * (1 + pct_cw / 100.0), 2)
-    p_pw = round(spot_a * (1 + pct_pw / 100.0), 2)
-    p_gf = round(spot_a * (1 + pct_gf / 100.0), 2)
-    p_eq = round(spot_a, 2)
-    p_sup = round(spot_a + mov_a, 2)
-    p_inf = round(spot_a - mov_a, 2)
-    fmt = "{:.2f}"
+iv_sub = float(sub_base["IV_%"].mean() / 100.0) if not sub_base.empty else 0.30
+mov_sub = ifnc_ref * iv_sub * np.sqrt(dte_medio / 252.0)
 
-codigo_ntsl = f"""// INDICADOR QUANTITATIVO {nome_curto} - GAMMA & OI LEVELS
+p_call_gex = int(round((sub_c_gex.idxmax() if not sub_c_gex.empty else cw_pts) * fator_conv))
+p_put_gex = int(round((sub_p_gex.idxmin() if not sub_p_gex.empty else pw_pts) * fator_conv))
+p_gf = int(round((sub_net_gex.abs().idxmin() if not sub_net_gex.empty else gf_pts) * fator_conv))
+p_max_oi = int(round((sub_oi.idxmax() if not sub_oi.empty else ifnc_ref) * fator_conv))
+p_max_dex = int(round((sub_dex.idxmax() if not sub_dex.empty else ifnc_ref) * fator_conv))
+p_vol_topo = int(round((ifnc_ref + mov_sub) * fator_conv))
+
+codigo_ntsl = f"""// INDICADOR {nome_curto} - CONVERTIDO PARA PONTOS DO IFNC
 // Regime Setor: {regime_str} | GEX Liq: R$ {net_gex:,.1f}M
 input
-  CallWall({fmt.format(p_cw)});
-  PutWall({fmt.format(p_pw)});
-  GammaFlip({fmt.format(p_gf)});
-  Equilibrio({fmt.format(p_eq)});
-  AlvoVolSup({fmt.format(p_sup)});
-  AlvoVolInf({fmt.format(p_inf)});
+  CallWall_GEX({p_call_gex});   // Maior GEX de Call (Resistencia / Squeeze)
+  PutWall_GEX({p_put_gex});     // Maior GEX de Put (Suporte / Aceleracao)
+  GammaFlip({p_gf});            // Virada de Regime (Long <-> Short Gamma)
+  Concentracao_OI({p_max_oi});  // Strike com Maior Open Interest (Ima)
+  Pressao_DEX({p_max_dex});     // Maior Exposicao Direcional (Delta)
+  Teto_Vol_IV({p_vol_topo});    // Limite Superior pela Volatilidade (1σ)
 
 begin
-  Plot(CallWall);
-  Plot2(PutWall);
+  Plot(CallWall_GEX);
+  Plot2(PutWall_GEX);
   Plot3(GammaFlip);
-  Plot4(Equilibrio);
-  Plot5(AlvoVolSup);
-  Plot6(AlvoVolInf);
+  Plot4(Concentracao_OI);
+  Plot5(Pressao_DEX);
+  Plot6(Teto_Vol_IV);
 
   SetPlotColor(1, clLime);    SetPlotWidth(1, 3);
   SetPlotColor(2, clRed);     SetPlotWidth(2, 3);
   SetPlotColor(3, clAqua);    SetPlotWidth(3, 2);
-  SetPlotColor(4, clFuchsia); SetPlotStyle(4, 2);
-  SetPlotColor(5, clGray);    SetPlotStyle(5, 2);
+  SetPlotColor(4, clYellow);  SetPlotStyle(4, 2);
+  SetPlotColor(5, clFuchsia); SetPlotStyle(5, 2);
   SetPlotColor(6, clGray);    SetPlotStyle(6, 2);
 
   if (LastBarOnChart) then
   begin
-    PlotText("{nome_curto} CALL WALL (Rejeicao / Squeeze)", clLime, 2, 9, CallWall);
-    PlotText("{nome_curto} PUT WALL (Suporte / Aceleracao)", clRed, 0, 9, PutWall);
-    PlotText("{nome_curto} GAMMA FLIP (Virada)", clAqua, 2, 9, GammaFlip);
+    PlotText("{nome_curto} CALL GEX", clLime, 2, 9, CallWall_GEX);
+    PlotText("{nome_curto} PUT GEX", clRed, 0, 9, PutWall_GEX);
+    PlotText("{nome_curto} GAMMA FLIP", clAqua, 2, 9, GammaFlip);
+    PlotText("{nome_curto} MAIOR OI", clYellow, 0, 8, Concentracao_OI);
+    PlotText("{nome_curto} MAIOR DEX", clFuchsia, 2, 8, Pressao_DEX);
+    PlotText("{nome_curto} TETO VOL", clGray, 0, 8, Teto_Vol_IV);
   end;
 end;"""
 
