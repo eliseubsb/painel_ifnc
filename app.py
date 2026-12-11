@@ -500,12 +500,12 @@ p_vol_topo = int(round((ifnc_ref + mov_sub) * fator_conv))
 codigo_ntsl = f"""// INDICADOR {nome_curto} - CONVERTIDO PARA PONTOS DO IFNC
 // Regime Setor: {regime_str} | GEX Liq: R$ {net_gex:,.1f}M
 input
-  CallWall_GEX({p_call_gex});   // Maior GEX de Call (Resistencia / Squeeze)
-  PutWall_GEX({p_put_gex});     // Maior GEX de Put (Suporte / Aceleracao)
-  GammaFlip({p_gf});            // Virada de Regime (Long <-> Short Gamma)
-  Concentracao_OI({p_max_oi});  // Strike com Maior Open Interest (Ima)
-  Pressao_DEX({p_max_dex});     // Maior Exposicao Direcional (Delta)
-  Teto_Vol_IV({p_vol_topo});    // Limite Superior pela Volatilidade (1σ)
+  CallWall_GEX({p_call_gex});
+  PutWall_GEX({p_put_gex});
+  GammaFlip({p_gf});
+  Concentracao_OI({p_max_oi});
+  Pressao_DEX({p_max_dex});
+  Teto_Vol_IV({p_vol_topo});
 
 begin
   Plot(CallWall_GEX);
@@ -515,14 +515,16 @@ begin
   Plot5(Pressao_DEX);
   Plot6(Teto_Vol_IV);
 
-  SetPlotColor(1, clLime);    SetPlotWidth(1, 3);
-  SetPlotColor(2, clRed);     SetPlotWidth(2, 3);
-  SetPlotColor(3, clAqua);    SetPlotWidth(3, 2);
-  SetPlotColor(4, clYellow);  SetPlotStyle(4, 2);
-  SetPlotColor(5, clFuchsia); SetPlotStyle(5, 2);
-  SetPlotColor(6, clGray);    SetPlotStyle(6, 2);
+  // Define Cores e Nomes na Regua de Precos a Direita
+  SetPlotColor(1, clLime);    SetPlotWidth(1, 3); SetPlotName(1, "{nome_curto} CALL GEX");
+  SetPlotColor(2, clRed);     SetPlotWidth(2, 3); SetPlotName(2, "{nome_curto} PUT GEX");
+  SetPlotColor(3, clAqua);    SetPlotWidth(3, 2); SetPlotName(3, "{nome_curto} GAMMA FLIP");
+  SetPlotColor(4, clYellow);  SetPlotStyle(4, 2); SetPlotName(4, "{nome_curto} MAIOR OI");
+  SetPlotColor(5, clFuchsia); SetPlotStyle(5, 2); SetPlotName(5, "{nome_curto} MAIOR DEX");
+  SetPlotColor(6, clGray);    SetPlotStyle(6, 2); SetPlotName(6, "{nome_curto} TETO VOL");
 
-  if (LastBarOnChart) then
+  // Escreve o rotulo fixo no candle atual (BarStatus = 2)
+  if (BarStatus = 2) then
   begin
     PlotText("{nome_curto} CALL GEX", clLime, 2, 9, CallWall_GEX);
     PlotText("{nome_curto} PUT GEX", clRed, 0, 9, PutWall_GEX);
