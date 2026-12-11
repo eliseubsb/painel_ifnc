@@ -498,3 +498,61 @@ with c_virada:
         • <b>Efeito Vanna (Noticiario/Juros):</b> Se o DI futuro subir e a IV dos bancos disparar, observe a coluna <i>Vanna</i>: barras vermelhas indicam pressao extra de venda automatica no indice.
     </div>
     """.replace(",", "."), unsafe_allow_html=True)
+st.write("")
+st.markdown("### 📟 GERADOR DE INDICADOR PARA O PROFIT (NTSL — TEMPO REAL)")
+st.caption("Copie o codigo abaixo e cole no Editor de Estrategias do Profit. Os niveis sincronizam com o Profit Mobile.")
+
+col_p1, col_p2 = st.columns((1, 2))
+with col_p1:
+    ativo_profit = st.radio("Converter niveis para qual grafico no Profit?", ("IFNC (Indice Financeiro)", "WIN / IND (Mini Indice Futuro)"))
+    win_atual = st.number_input("Cotacao Atual WIN/IND (se selecionado):", min_value=50000, max_value=300000, value=167600, step=50)
+
+# Calcula fator de conversao caso o usuario opere WIN usando o IFNC como guia
+fator_conv = (win_atual / ifnc_ref) if "WIN" in ativo_profit else 1.0
+
+p_cw = int(round(cw_pts * fator_conv))
+p_pw = int(round(pw_pts * fator_conv))
+p_gf = int(round(gf_pts * fator_conv))
+p_mp = int(round(mp_pts * fator_conv))
+p_sup = int(round(banda_sup * fator_conv))
+p_inf = int(round(banda_inf * fator_conv))
+regime_str = "LONG GAMMA (REJEICAO)" if net_gex >= 0 else "SHORT GAMMA (ACELERACAO)"
+
+codigo_ntsl = f"""// ==========================================================
+// INDICADOR QUANTITATIVO IFNC / GAMMA LEVELS - PROFIT
+// Regime Atual: {regime_str} | GEX Liq: R$ {net_gex:,.1f}M
+// ==========================================================
+input
+  CallWall({p_cw});      // Resistencia / Rejeicao (Acelera se romper)
+  PutWall({p_pw});       // Suporte / Absorcao (Acelera se perder)
+  GammaFlip({p_gf});     // Divisor de Regime (Acima=Trava / Abaixo=Acelera)
+  MaxPain({p_mp});       // Ima de Vencimento
+  AlvoSuperior({p_sup}); // Limite Superior Volatilidade (1σ)
+  AlvoInferior({p_inf}); // Limite Inferior Volatilidade (1σ)
+  ColorirCandles(Verdadeiro);
+
+begin
+  // Plota as linhas institucionais na escala de preco do Profit
+  Plot(CallWall);
+  Plot2(PutWall);
+  Plot3(GammaFlip);
+  Plot4(MaxPain);
+  Plot5(AlvoSuperior);
+  Plot6(AlvoInferior);
+
+  // Regra de Coloracao em Tempo Real no Grafico
+  if (ColorirCandles) then
+  begin
+    if (Fechamento > CallWall) then
+      PaintBar(clLime)       // Rompimento de Call Wall -> Gamma Squeeze (Alta)
+    else if (Fechamento < PutWall) then
+      PaintBar(clRed)        // Perda de Put Wall -> Aceleracao Vendedora (Baixa)
+    else if (Fechamento < GammaFlip) then
+      PaintBar(clWebOrange)  // Zona Short Gamma -> Alta Volatilidade
+    else
+      PaintBar(clSilver);    // Zona Long Gamma -> Mercado Travado / Rejeicao nas Paredes
+  end;
+end;"""
+
+with col_p2:
+    st.code(codigo_ntsl, language="pascal")
