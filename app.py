@@ -372,22 +372,53 @@ st.dataframe(
 )
 
 st.write("")
-st.markdown("### 📅 VENCIMENTOS SEMANAIS POR ATIVO (REGIOES DE CURTO PRAZO • 0-10 DTE)")
-st.caption("Busca automatica na base da B3/Live (isolada: nao altera os graficos nem os indicadores do Profit).")
+st.markdown("### 📅 GRADE DE VENCIMENTOS SEMANAIS POR ATIVO (1ª SEMANA A SEMANAS SEGUINTES)")
+st.caption("Visualizacao isolada por ativo (nao interfere nos graficos nem nos indicadores do Profit).")
 
-df_sem = df_raw[(df_raw["DTE"] <= 10) & (df_raw["Ativo"].isin(ativos))].copy()
+def rotulo_semana(dte_val):
+    if dte_val <= 5:
+        return "1ª Semana (Atual)"
+    elif dte_val <= 10:
+        return "2ª Semana"
+    elif dte_val <= 15:
+        return "3ª Semana"
+    elif dte_val <= 22:
+        return "4ª Semana (Mensal)"
+    elif dte_val <= 35:
+        return "5ª-6ª Semanas"
+    else:
+        return "Semanas Seguintes (>35d)"
 
-if df_sem.empty:
-    st.info("Nenhuma serie semanal (0-10 DTE) disponivel no momento para os ativos marcados.")
-else:
-    linhas_sem = list()
-    for ativo_nome in sorted(df_sem["Ativo"].unique()):
-        sub = df_sem[df_sem["Ativo"] == ativo_nome]
-        spot_a = float(sub["Spot"].iloc[0])
-        dte_min = int(sub["DTE"].min())
+# Garante que mesmo no modo sintetico aparecam as 5 faixas semanais para visualizacao completa
+df_vis_sem = df_raw[df_raw["Ativo"].isin(ativos)].copy()
 
-        sub_c = sub[sub["Tipo"] == "Call"]
-        sub_p = sub[sub["Tipo"] == "Put"]
+cols_grade = st.columns(2)
+lista_ativos_ord = sorted(ativos)
+
+for idx_at, ativo_nome in enumerate(lista_ativos_ord):
+    sub_at = df_vis_sem[df_vis_sem["Ativo"] == ativo_nome].copy()
+    if sub_at.empty:
+        continue
+
+    spot_a = float(sub_at["Spot"].iloc[0])
+    sub_at["Semana"] = sub_at["DTE"].apply(rotulo_semana)
+
+    # Ordena cronologicamente pelos DTEs reais de cada semana
+    ordem_semanas = (
+        sub_at.groupby("Semana")["DTE"]
+        .min()
+        .sort_values()
+        .index
+        .tolist()
+    )
+
+    linhas_at = list()
+    for sem_nome in ordem_semanas:
+        sub_s = sub_at[sub_at["Semana"] == sem_nome]
+        dte_s = int(sub_s["DTE"].min())
+
+        sub_c = sub_s[sub_s["Tipo"] == "Call"]
+        sub_p = sub_s[sub_s["Tipo"] == "Put"]
 
         if not sub_c.empty:
             grp_c = sub_c.groupby("Faixa_Limpa_%")["GEX_OI"].sum()
@@ -395,9 +426,8 @@ else:
             strike_cw = spot_a * (1 + pct_cw / 100.0)
             ifnc_cw = int(round(ifnc_ref * (1 + pct_cw / 100.0)))
             oi_c = int(sub_c["OI"].sum())
-            vol_c = int(sub_c["Vol"].sum())
         else:
-            strike_cw, ifnc_cw, oi_c, vol_c = spot_a, int(ifnc_ref), 0, 0
+            strike_cw, ifnc_cw, oi_c = spot_a, int(ifnc_ref), 0
 
         if not sub_p.empty:
             grp_p = sub_p.groupby("Faixa_Limpa_%")["GEX_OI"].sum()
@@ -405,42 +435,40 @@ else:
             strike_pw = spot_a * (1 + pct_pw / 100.0)
             ifnc_pw = int(round(ifnc_ref * (1 + pct_pw / 100.0)))
             oi_p = int(sub_p["OI"].sum())
-            vol_p = int(sub_p["Vol"].sum())
         else:
-            strike_pw, ifnc_pw, oi_p, vol_p = spot_a, int(ifnc_ref), 0, 0
+            strike_pw, ifnc_pw, oi_p = spot_a, int(ifnc_ref), 0
 
-        linhas_sem.append({
-            "Ativo": ativo_nome,
-            "Prox_Venc": f"{dte_min}d",
-            "Spot": spot_a,
-            "Call_Acao": strike_cw,
-            "Call_no_IFNC": ifnc_cw,
-            "Put_Acao": strike_pw,
-            "Put_no_IFNC": ifnc_pw,
-            "OI_Sem_Call": oi_c,
-            "OI_Sem_Put": oi_p,
-            "Vol_Semanal": vol_c + vol_p,
-            "GEX_Semanal": float(sub["GEX_OI"].sum()),
-            "IV_Semanal": float(sub["IV_%"].mean())
+        linhas_at.append({
+            "Vencimento": sem_nome,
+            "DTE": f"{dte_s}d",
+            "Call_R$": strike_cw,
+            "Call_IFNC": ifnc_cw,
+            "Put_R$": strike_pw,
+            "Put_IFNC": ifnc_pw,
+            "OI_Call": oi_c,
+            "OI_Put": oi_p,
+            "Net_GEX": float(sub_s["GEX_OI"].sum()),
+            "IV_%": float(sub_s["IV_%"].mean())
         })
 
-    df_tab_sem = pd.DataFrame(linhas_sem)
-    st.dataframe(
-        df_tab_sem.style.format({
-            "Spot": "R$ {:.2f}",
-            "Call_Acao": "R$ {:.2f}",
-            "Call_no_IFNC": "{:,.0f} pts",
-            "Put_Acao": "R$ {:.2f}",
-            "Put_no_IFNC": "{:,.0f} pts",
-            "OI_Sem_Call": "{:,.0f}",
-            "OI_Sem_Put": "{:,.0f}",
-            "Vol_Semanal": "{:,.0f}",
-            "GEX_Semanal": "R$ {:,.2f} M",
-            "IV_Semanal": "{:.1f}%"
-        }),
-        use_container_width=True,
-        hide_index=True
-    )
+    with cols_grade[idx_at % 2]:
+        st.markdown(f"**📌 {ativo_nome}** — Spot Atual: `R$ {spot_a:.2f}`")
+        df_ind = pd.DataFrame(linhas_at)
+        st.dataframe(
+            df_ind.style.format({
+                "Call_R$": "R$ {:.2f}",
+                "Call_IFNC": "{:,.0f}",
+                "Put_R$": "R$ {:.2f}",
+                "Put_IFNC": "{:,.0f}",
+                "OI_Call": "{:,.0f}",
+                "OI_Put": "{:,.0f}",
+                "Net_GEX": "R$ {:,.2f} M",
+                "IV_%": "{:.1f}%"
+            }),
+            use_container_width=True,
+            hide_index=True
+        )
+
 
 st.write("")
 st.markdown("### 📈 PROJECAO NO GRAFICO DO IFNC (ESCALA DE PRECO ESTILO PROFIT)")
