@@ -470,7 +470,7 @@ for idx_at, ativo_nome in enumerate(lista_ativos_ord):
         )
 st.write("")
 st.markdown("### 🔍 RAIO-X COMPLETO POR STRIKE E SEMANA (TODAS AS REGIOES DE CADA ACAO)")
-st.caption("Selecione uma semana abaixo para abrir a escada completa de strikes (Call, Put, OI, GEX e IV) de cada ativo sem alterar a visao resumida acima.")
+st.caption("Selecione uma semana abaixo para abrir a escada completa de strikes (Call, Put, OI, GEX e IV) com a pontuacao exata no IFNC para cada acao.")
 
 df_det = df_raw[df_raw["Ativo"].isin(ativos)].copy()
 df_det["Semana"] = df_det["DTE"].apply(rotulo_semana)
@@ -498,19 +498,22 @@ for idx_d, ativo_nome in enumerate(sorted(ativos)):
 
     spot_a = float(sub_d["Spot"].iloc[0])
     dte_s = int(sub_d["DTE"].min())
-    sub_d["Strike_R$"] = (spot_a * (1 + sub_d["Faixa_Limpa_%"] / 100.0)).round(2)
 
-    calls_d = sub_d[sub_d["Tipo"] == "Call"].groupby(["Strike_R$", "Pontos_IFNC"]).agg(
+    # Usa o strike real (Faixa_Spot_% exata sem arredondar para 1%) e calcula o ponto unico no IFNC
+    sub_d["Strike_R$"] = (spot_a * (1 + sub_d["Faixa_Spot_%"] / 100.0)).round(2)
+    sub_d["Pontos_IFNC_Exato"] = (ifnc_ref * (sub_d["Strike_R$"] / spot_a)).round(0).astype(int)
+
+    calls_d = sub_d[sub_d["Tipo"] == "Call"].groupby(["Strike_R$", "Pontos_IFNC_Exato"]).agg(
         OI_Call=("OI", "sum"),
         GEX_Call=("GEX_OI", "sum"),
         Vol_Call=("Vol", "sum")
     )
-    puts_d = sub_d[sub_d["Tipo"] == "Put"].groupby(["Strike_R$", "Pontos_IFNC"]).agg(
+    puts_d = sub_d[sub_d["Tipo"] == "Put"].groupby(["Strike_R$", "Pontos_IFNC_Exato"]).agg(
         OI_Put=("OI", "sum"),
         GEX_Put=("GEX_OI", "sum"),
         Vol_Put=("Vol", "sum")
     )
-    iv_d = sub_d.groupby(["Strike_R$", "Pontos_IFNC"])["IV_%"].mean().rename("IV_%")
+    iv_d = sub_d.groupby(["Strike_R$", "Pontos_IFNC_Exato"])["IV_%"].mean().rename("IV_%")
 
     grade_full = calls_d.join(puts_d, how="outer").join(iv_d).fillna(0).reset_index()
     grade_full["Net_GEX"] = grade_full["GEX_Call"] + grade_full["GEX_Put"]
@@ -520,9 +523,9 @@ for idx_d, ativo_nome in enumerate(sorted(ativos)):
     with cols_det[idx_d % 2]:
         st.markdown(f"**🔎 {ativo_nome} (Todos os Strikes)** — Spot: `R$ {spot_a:.2f}` | `{semana_det_escolhida} ({dte_s}d)`")
         st.dataframe(
-            grade_full[["Strike_R$", "Pontos_IFNC", "OI_Call", "OI_Put", "GEX_Call", "GEX_Put", "Net_GEX", "Vol_Total", "IV_%"]].style.format({
+            grade_full[["Strike_R$", "Pontos_IFNC_Exato", "OI_Call", "OI_Put", "GEX_Call", "GEX_Put", "Net_GEX", "Vol_Total", "IV_%"]].style.format({
                 "Strike_R$": "R$ {:.2f}",
-                "Pontos_IFNC": "{:,.0f}",
+                "Pontos_IFNC_Exato": "{:,.0f}",
                 "OI_Call": "{:,.0f}",
                 "OI_Put": "{:,.0f}",
                 "GEX_Call": "{:+.2f} M",
@@ -535,6 +538,7 @@ for idx_d, ativo_nome in enumerate(sorted(ativos)):
             hide_index=True,
             height=300
         )
+
 
 
 st.write("")
