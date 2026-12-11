@@ -1,0 +1,25 @@
+name: Atualizar Dados B3 IFNC
+
+on:
+  schedule:
+    - cron: '30 23 * * 1-5'
+  workflow_dispatch:
+
+jobs:
+  atualizar:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install pandas numpy requests pyarrow
+      - run: python fetcher_b3.py
+      - run: |
+          git config --local user.email "bot@github.com"
+          git config --local user.name "Robo B3"
+          git add cadeia_ifnc_b3.parquet
+          git commit -m "Atualizacao diaria B3" || exit 0
+          git push
