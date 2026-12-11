@@ -210,33 +210,37 @@ with tab1:
     fig_gex.add_trace(go.Bar(y=df_puts.index, x=df_puts["GEX_M"], name="Put GEX", orientation="h", marker_color="#FF3B30"))
     fig_gex.add_trace(go.Scatter(y=net_faixa.index, x=net_faixa.values, name="Net GEX", mode="lines+markers", line=dict(color="#00D4FF", width=2)))
     fig_gex.add_hline(y=ifnc_ref, line_dash="dash", line_color="yellow", annotation_text=f"IFNC {int(ifnc_ref):,}".replace(",", "."))
-fig_gex.update_layout(title="GEX por Pontuacao do IFNC", yaxis_title="Pontos IFNC", barmode="relative", template="plotly_dark", height=480, margin=dict(l=10, r=10, t=40, b=10))
-st.plotly_chart(fig_gex, use_container_width=True)
-fig_dex = go.Figure()
-fig_dex.add_trace(go.Bar(y=df_calls.index, x=df_calls["DEX_M"], name="Call DEX", orientation="h", marker_color="#2E86C1"))
-fig_dex.add_trace(go.Bar(y=df_puts.index, x=df_puts["DEX_M"], name="Put DEX", orientation="h", marker_color="#E67E22"))
-fig_dex.add_hline(y=ifnc_ref, line_dash="dash", line_color="yellow", annotation_text=f"IFNC {int(ifnc_ref):,}".replace(",", "."))
-fig_dex.update_layout(title="DEX por Pontuacao do IFNC", yaxis_title="Pontos IFNC", barmode="relative", template="plotly_dark", height=480, margin=dict(l=10, r=10, t=40, b=10))
-st.plotly_chart(fig_dex, use_container_width=True)
+    fig_gex.update_layout(title="GEX por Pontuacao do IFNC", yaxis_title="Pontos IFNC", barmode="relative", template="plotly_dark", height=480, margin=dict(l=10, r=10, t=40, b=10))
+    st.plotly_chart(fig_gex, use_container_width=True)
+
+    fig_dex = go.Figure()
+    fig_dex.add_trace(go.Bar(y=df_calls.index, x=df_calls["DEX_M"], name="Call DEX", orientation="h", marker_color="#2E86C1"))
+    fig_dex.add_trace(go.Bar(y=df_puts.index, x=df_puts["DEX_M"], name="Put DEX", orientation="h", marker_color="#E67E22"))
+    fig_dex.add_hline(y=ifnc_ref, line_dash="dash", line_color="yellow", annotation_text=f"IFNC {int(ifnc_ref):,}".replace(",", "."))
+    fig_dex.update_layout(title="DEX por Pontuacao do IFNC", yaxis_title="Pontos IFNC", barmode="relative", template="plotly_dark", height=480, margin=dict(l=10, r=10, t=40, b=10))
+    st.plotly_chart(fig_dex, use_container_width=True)
+
 with tab2:
-fig_oi = go.Figure()
-fig_oi.add_trace(go.Bar(x=df_calls.index, y=df_calls["OI_Abs"], name="Calls", marker_color="#00C805"))
-fig_oi.add_trace(go.Bar(x=df_puts.index, y=df_puts["OI_Abs"], name="Puts", marker_color="#FF3B30"))
-fig_oi.add_vline(x=ifnc_ref, line_dash="dash", line_color="yellow")
-fig_oi.update_layout(title="Open Interest por Pontuacao do IFNC", xaxis_title="Pontos IFNC", barmode="group", template="plotly_dark", height=420)
-st.plotly_chart(fig_oi, use_container_width=True)
+    fig_oi = go.Figure()
+    fig_oi.add_trace(go.Bar(x=df_calls.index, y=df_calls["OI_Abs"], name="Calls", marker_color="#00C805"))
+    fig_oi.add_trace(go.Bar(x=df_puts.index, y=df_puts["OI_Abs"], name="Puts", marker_color="#FF3B30"))
+    fig_oi.add_vline(x=ifnc_ref, line_dash="dash", line_color="yellow")
+    fig_oi.update_layout(title="Open Interest por Pontuacao do IFNC", xaxis_title="Pontos IFNC", barmode="group", template="plotly_dark", height=420)
+    st.plotly_chart(fig_oi, use_container_width=True)
+
 with tab3:
-fig_vol = go.Figure()
-fig_vol.add_trace(go.Scatter(x=df_calls.index, y=df_calls["IV_Media"], mode="lines+markers", name="IV Calls", line=dict(color="#00C805")))
-fig_vol.add_trace(go.Scatter(x=df_puts.index, y=df_puts["IV_Media"], mode="lines+markers", name="IV Puts", line=dict(color="#FF3B30")))
-fig_vol.add_vline(x=ifnc_ref, line_dash="dash", line_color="yellow")
-fig_vol.update_layout(title="Skew de Volatilidade por Pontuacao do IFNC", xaxis_title="Pontos IFNC", template="plotly_dark", height=420)
-st.plotly_chart(fig_vol, use_container_width=True)
+    fig_vol = go.Figure()
+    fig_vol.add_trace(go.Scatter(x=df_calls.index, y=df_calls["IV_Media"], mode="lines+markers", name="IV Calls", line=dict(color="#00C805")))
+    fig_vol.add_trace(go.Scatter(x=df_puts.index, y=df_puts["IV_Media"], mode="lines+markers", name="IV Puts", line=dict(color="#FF3B30")))
+    fig_vol.add_vline(x=ifnc_ref, line_dash="dash", line_color="yellow")
+    fig_vol.update_layout(title="Skew de Volatilidade por Pontuacao do IFNC", xaxis_title="Pontos IFNC", template="plotly_dark", height=420)
+    st.plotly_chart(fig_vol, use_container_width=True)
+
 st.subheader("🏦 Ativos do IFNC")
 df_resumo = df.groupby("Ativo").agg(
-Spot=("Spot", "first"),
-Net_GEX_M=("GEX_M", "sum"),
-Net_DEX_M=("DEX_M", "sum"),
-IV_Media=("IV_%", "mean")
+    Spot=("Spot", "first"),
+    Net_GEX_M=("GEX_M", "sum"),
+    Net_DEX_M=("DEX_M", "sum"),
+    IV_Media=("IV_%", "mean")
 ).reset_index()
 st.dataframe(df_resumo.style.format({"Spot": "R$ {:.2f}", "Net_GEX_M": "{:,.2f} M", "Net_DEX_M": "{:,.2f} M", "IV_Media": "{:.1f}%"}), use_container_width=True, hide_index=True)
