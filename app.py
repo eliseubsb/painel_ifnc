@@ -348,6 +348,35 @@ st.plotly_chart(fig_mom, use_container_width=True)
 st.write("")
 st.markdown("### 🏦 MATRIZ DETALHADA POR ATIVO DO IFNC (OI • GEX • VOL • CALL • PUT + FLUXO)")
 
+# Guia Rapido de Leitura no topo da tabela
+st.markdown("""
+<div style="background-color:#11161D; border:1px solid #232A34; border-radius:8px; padding:12px 16px; margin-bottom:12px; font-size:0.84rem;">
+<b style="color:#00E5FF; font-size:0.92rem;">📖 GUIA RAPIDO PARA BATER O OLHO NO PREGAO</b><br><br>
+<table style="width:100%; border-collapse:collapse; color:#E2E8F0;">
+  <tr style="border-bottom:1px solid #232A34; text-align:left; color:#8B949E;">
+    <th style="padding:6px;">Situacao no Painel</th>
+    <th style="padding:6px;">O que o Mercado Faz</th>
+    <th style="padding:6px;">Postura Operacional</th>
+  </tr>
+  <tr style="border-bottom:1px solid #1C2128;">
+    <td style="padding:6px;"><b>🔵 Muro Passivo (Defesa)</b></td>
+    <td style="padding:6px;">Perde forca, deixa pavio nos candles e volta para dentro da faixa.</td>
+    <td style="padding:6px;">Operar <b>reversao / retorno a media</b> (nao perseguir rompimento).</td>
+  </tr>
+  <tr style="border-bottom:1px solid #1C2128;">
+    <td style="padding:6px;"><b>🟢/🔴 Abertura Nova (Impulso)</b></td>
+    <td style="padding:6px;">Candles cheios, volume crescente e bancos andando juntos.</td>
+    <td style="padding:6px;">Operar <b>a favor da tendencia / rompimento</b> (nao ficar na frente do fluxo).</td>
+  </tr>
+  <tr>
+    <td style="padding:6px;"><b>🟡 Realizacao / Exaustao</b></td>
+    <td style="padding:6px;">Quem comprou semanas atras esta zerando lucro no alvo.</td>
+    <td style="padding:6px;">Realizar lucros parciais e aguardar confirmacao antes de entrar de novo.</td>
+  </tr>
+</table>
+</div>
+""", unsafe_allow_html=True)
+
 df_mat = df.copy()
 df_mat["Strike_Exato_R$"] = (df_mat["Spot"] * (1 + df_mat["Faixa_Spot_%"] / 100.0)).round(2)
 
@@ -432,7 +461,7 @@ st.dataframe(
 
 st.write("")
 st.markdown("### 📅 GRADE DE VENCIMENTOS SEMANAIS POR ATIVO (1ª SEMANA A SEMANAS SEGUINTES)")
-st.caption("Visualizacao isolada por ativo com pontuacao exata no IFNC para os maiores strikes de cada semana.")
+st.caption("Visualizacao isolada por ativo com status do fluxo e pontuacao exata no IFNC para cada semana.")
 
 def rotulo_semana(dte_val):
     if dte_val <= 5:
@@ -483,20 +512,36 @@ for idx_at, ativo_nome in enumerate(lista_ativos_ord):
             strike_cw = float(grp_c.idxmax())
             ifnc_cw = int(round(ifnc_ref * (strike_cw / spot_a)))
             oi_c = int(sub_c["OI"].sum())
+            vol_c = int(sub_c["Vol"].sum())
         else:
-            strike_cw, ifnc_cw, oi_c = spot_a, int(ifnc_ref), 0
+            strike_cw, ifnc_cw, oi_c, vol_c = spot_a, int(ifnc_ref), 0, 0
 
         if not sub_p.empty:
             grp_p = sub_p.groupby("Strike_Exato_R$")["GEX_OI"].sum()
             strike_pw = float(grp_p.idxmin())
             ifnc_pw = int(round(ifnc_ref * (strike_pw / spot_a)))
             oi_p = int(sub_p["OI"].sum())
+            vol_p = int(sub_p["Vol"].sum())
         else:
-            strike_pw, ifnc_pw, oi_p = spot_a, int(ifnc_ref), 0
+            strike_pw, ifnc_pw, oi_p, vol_p = spot_a, int(ifnc_ref), 0, 0
+
+        oi_sem_tot = max(oi_c + oi_p, 1)
+        vol_sem_tot = vol_c + vol_p
+        ratio_sem = vol_sem_tot / oi_sem_tot
+
+        if ratio_sem > 0.85 and vol_c > vol_p:
+            status_sem = "🟢 Abertura Call"
+        elif ratio_sem > 0.85 and vol_p >= vol_c:
+            status_sem = "🔴 Abertura Put"
+        elif ratio_sem <= 0.45:
+            status_sem = "🔵 Muro Passivo"
+        else:
+            status_sem = "🟡 Realizacao / Giro"
 
         linhas_at.append({
             "Vencimento": sem_nome,
             "DTE": f"{dte_s}d",
+            "Status_Fluxo": status_sem,
             "Call_R$": strike_cw,
             "Call_IFNC": ifnc_cw,
             "Put_R$": strike_pw,
