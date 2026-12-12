@@ -16,13 +16,12 @@ ATIVOS_IFNC = {
 }
 
 def baixar_cotahist_recente():
-    """Tenta baixar o COTAHIST diário da B3 dos últimos 5 dias úteis."""
     headers = {"User-Agent": "Mozilla/5.0"}
     hoje = datetime.date.today()
 
     for dias_atras in range(0, 7):
         data_alvo = hoje - datetime.timedelta(days=dias_atras)
-        if data_alvo.weekday() >= 5:  # Pula sábado e domingo
+        if data_alvo.weekday() >= 5:
             continue
         data_str = data_alvo.strftime("%d%m%Y")
         url = f"https://bmfbovespa.com.br{data_str}.ZIP"
@@ -66,7 +65,8 @@ def processar_cotahist_bytes(conteudo_zip):
                 "Strike": strike,
                 "Vencimento": pd.to_datetime(vencimento, format="%Y%m%d"),
                 "Premio_Fech": preco_fech,
-                "OI_Abs": vol_contratos
+                "OI_Abs": vol_contratos,
+                "Volume_Dia": vol_contratos
             })
 
     df = pd.DataFrame(registros)
