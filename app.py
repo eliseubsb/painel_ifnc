@@ -655,6 +655,95 @@ for idx_d, ativo_nome in enumerate(sorted(ativos)):
             hide_index=True,
             height=300
         )
+st.write("")
+st.markdown("### 📊 MAPA VISUAL DAS TABELAS NO PRECO DO IFNC (POR ATIVO E SEMANA)")
+st.caption("Selecione uma acao e o vencimento semanal para enxergar as regioes exatas das tabelas projetadas na escala do IFNC (igual ao Mapa Triplo).")
+
+col_sel1, col_sel2 = st.columns(2)
+with col_sel1:
+    ativo_mapa = st.selectbox(
+        "Escolha a Acao para projetar no IFNC:",
+        sorted(ativos),
+        key="sb_ativo_mapa_visual"
+    )
+with col_sel2:
+    semanas_mapa_opcoes = ["Todos os Vencimentos"] + semanas_det_disp
+    semana_mapa = st.selectbox(
+        "Escolha o Vencimento Semanal:",
+        semanas_mapa_opcoes,
+        index=1 if len(semanas_mapa_opcoes) > 1 else 0,
+        key="sb_semana_mapa_visual"
+    )
+
+df_mv = df_det[df_det["Ativo"] == ativo_mapa].copy()
+if semana_mapa != "Todos os Vencimentos":
+    df_mv = df_mv[df_mv["Semana"] == semana_mapa]
+
+if df_mv.empty:
+    st.info("Sem dados disponiveis para essa combinacao de ativo e semana.")
+else:
+    spot_mv = float(df_mv["Spot"].iloc[0])
+    df_mv["Strike_R$"] = (spot_mv * (1 + df_mv["Faixa_Spot_%"] / 100.0)).round(2)
+    df_mv["Pontos_IFNC_Exato"] = (ifnc_ref * (df_mv["Strike_R$"] / spot_mv)).round(0).astype(int)
+
+    # Filtra a faixa relevante ao redor do Spot (-6% a +6%) para leitura nitida
+    df_mv = df_mv[df_mv["Faixa_Spot_%"].between(-6.0, 6.0)]
+
+    grp_mv = df_mv.groupby(["Pontos_IFNC_Exato", "Strike_R$"]).agg(
+        DEX_OI=("DEX_OI", "sum"), DEX_Vol=("DEX_Vol", "sum"),
+        GEX_OI=("GEX_OI", "sum"), GEX_Vol=("GEX_Vol", "sum"),
+        OI=("OI", "sum"), Vol=("Vol", "sum")
+    ).reset_index().sort_values("Pontos_IFNC_Exato")
+
+    # Rotulo combinado mostrando Pontos do IFNC + Preco da Acao (Ex: "16.661 (R$ 39,19)")
+    y_labels_mv = [
+        f"{int(r['Pontos_IFNC_Exato']):,} (R$ {r['Strike_R$']:.2f})".replace(",", ".")
+        for _, r in grp_mv.iterrows()
+    ]
+    spot_idx_mv = int(np.abs(grp_mv["Pontos_IFNC_Exato"] - ifnc_ref).argmin())
+    spot_txt_mv = f"SPOT: {int(ifnc_ref):,} (R$ {spot_mv:.2f})".replace(",", ".")
+
+    layout_mv = dict(
+        paper_bgcolor="#090C10", plot_bgcolor="#0D1117",
+        font=dict(color="#F8FAFC", size=12),
+        barmode="overlay", showlegend=False, height=520,
+        xaxis=dict(gridcolor="#1C2128", zerolinecolor="#475569", tickfont=dict(size=11, color="#CBD5E1")),
+        yaxis=dict(gridcolor="#1C2128", type="category", tickfont=dict(size=11, color="#FFFFFF")),
+        margin=dict(l=115, r=15, t=45, b=25)
+    )
+
+    m_col1, m_col2, m_col3 = st.columns(3)
+
+    # 1. DELTA FLOW (DEX) da Acao no IFNC
+    with m_col1:
+        fig_mv_d = go.Figure()
+        c_d_oi = ["rgba(0, 230, 118, 0.28)" if v >= 0 else "rgba(255, 145, 0, 0.28)" for v in grp_mv["DEX_OI"]]
+        c_d_vol = ["#00E676" if v >= 0 else "#FF9100" for v in grp_mv["DEX_Vol"]]
+        fig_mv_d.add_trace(go.Bar(y=y_labels_mv, x=grp_mv["DEX_OI"], orientation="h", marker_color=c_d_oi, name="DEX OI"))
+        fig_mv_d.add_trace(go.Bar(y=y_labels_mv, x=grp_mv["DEX_Vol"], orientation="h", marker_color=c_d_vol, width=0.45, name="DEX Vol"))
+        fig_mv_d.add_hline(y=spot_idx_mv, line_dash="dash", line_color="#00E5FF", line_width=2, annotation_text=spot_txt_mv, annotation_font=dict(color="#00E5FF", size=11))
+        fig_mv_d.update_layout(title=dict(text=f"{ativo_mapa} • DELTA FLOW (DEX)", font=dict(size=13, color="#FFFFFF")), **layout_mv)
+        st.plotly_chart(fig_mv_d, use_container_width=True)
+
+    # 2. EXPOSICAO GAMA (GEX) da Acao no IFNC
+    with m_col2:
+        fig_mv_g = go.Figure()
+        c_g_oi = ["rgba(170, 0, 255, 0.30)" if v >= 0 else "rgba(255, 145, 0, 0.30)" for v in grp_mv["GEX_OI"]]
+        c_g_vol = ["#AA00FF" if v >= 0 else "#FF9100" for v in grp_mv["GEX_Vol"]]
+        fig_mv_g.add_trace(go.Bar(y=y_labels_mv, x=grp_mv["GEX_OI"], orientation="h", marker_color=c_g_oi, name="GEX OI"))
+        fig_mv_g.add_trace(go.Bar(y=y_labels_mv, x=grp_mv["GEX_Vol"], orientation="h", marker_color=c_g_vol, width=0.45, name="GEX Vol"))
+        fig_mv_g.add_hline(y=spot_idx_mv, line_dash="dash", line_color="#00E5FF", line_width=2, annotation_text=spot_txt_mv, annotation_font=dict(color="#00E5FF", size=11))
+        fig_mv_g.update_layout(title=dict(text=f"{ativo_mapa} • GAMA (GEX) • OI + Vol", font=dict(size=13, color="#FFFFFF")), **layout_mv)
+        st.plotly_chart(fig_mv_g, use_container_width=True)
+
+    # 3. OPEN INTEREST (Muro Passivo) vs VOLUME (Abertura Nova)
+    with m_col3:
+        fig_mv_oi = go.Figure()
+        fig_mv_oi.add_trace(go.Bar(y=y_labels_mv, x=grp_mv["OI"], orientation="h", marker_color="rgba(41, 121, 255, 0.35)", name="OI (Muro Passivo)"))
+        fig_mv_oi.add_trace(go.Bar(y=y_labels_mv, x=grp_mv["Vol"], orientation="h", marker_color="#FFD600", width=0.45, name="Volume (Abertura/Giro)"))
+        fig_mv_oi.add_hline(y=spot_idx_mv, line_dash="dash", line_color="#00E5FF", line_width=2, annotation_text=spot_txt_mv, annotation_font=dict(color="#00E5FF", size=11))
+        fig_mv_oi.update_layout(title=dict(text=f"{ativo_mapa} • OI (Azul) vs VOL (Amarelo)", font=dict(size=13, color="#FFFFFF")), **layout_mv)
+        st.plotly_chart(fig_mv_oi, use_container_width=True)
 
 
 st.write("")
