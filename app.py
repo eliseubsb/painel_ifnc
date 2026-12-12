@@ -876,7 +876,7 @@ with c_virada:
 
 st.write("")
 st.markdown("### 📟 GERADOR DE INDICADOR PARA O PROFIT PRO (9 NIVEIS REAIS ACIMA + 9 ABAIXO)")
-st.caption("Plota nas pontuacoes reais dos strikes das acoes (ex: 16.581, 16.685), sem arredondar de 100 em 100.")
+st.caption("Plota nas pontuacoes reais dos strikes das acoes com espacamento minimo de 45 pts para nao encavalar os textos.")
 
 col_p1, col_p2 = st.columns((1, 2))
 with col_p1:
@@ -894,7 +894,6 @@ if "semana_mapa" in locals() and semana_mapa != "Todos os Vencimentos":
     df_tmp["Semana"] = df_tmp["DTE"].apply(rotulo_semana)
     df_tmp = df_tmp[df_tmp["Semana"] == semana_mapa]
 
-# Calcula a pontuacao real de cada strike individualmente (sem arredondamento de 100 em 100)
 df_tmp["Strike_R$"] = (df_tmp["Spot"] * (1 + df_tmp["Faixa_Spot_%"] / 100.0)).round(2)
 df_tmp["Nivel_Real"] = (ifnc_ref * (df_tmp["Strike_R$"] / df_tmp["Spot"])).round(0).astype(int)
 df_tmp["Vol_Positivo"] = np.where(df_tmp["Tipo"] == "Call", df_tmp["Vol"], 0)
@@ -909,9 +908,24 @@ df_export = df_tmp.groupby("Nivel_Real").agg(
 
 df_export["Forca_Total"] = df_export["GEX_OI"].abs() * 10 + df_export["DEX_OI"].abs() + (df_export["Vol_Pos"] + df_export["Vol_Neg"].abs()) / 100000.0
 
+def filtrar_sem_sobreposicao(df_sub, min_dist=45):
+    selecionados = list()
+    ultimo_nivel = None
+    for _, row in df_sub.iterrows():
+        nv = int(row["Nivel_Real"])
+        if ultimo_nivel is None or abs(nv - ultimo_nivel) >= min_dist:
+            selecionados.append(row)
+            ultimo_nivel = nv
+        if len(selecionados) == 9:
+            break
+    return pd.DataFrame(selecionados)
+
 spot_int = int(round(ifnc_ref))
-acima_9 = df_export[df_export["Nivel_Real"] > spot_int].sort_values("Nivel_Real", ascending=True).head(9)
-abaixo_9 = df_export[df_export["Nivel_Real"] < spot_int].sort_values("Nivel_Real", ascending=False).head(9)
+acima_cand = df_export[df_export["Nivel_Real"] > spot_int].sort_values(["Nivel_Real", "Forca_Total"], ascending=[True, False])
+abaixo_cand = df_export[df_export["Nivel_Real"] < spot_int].sort_values(["Nivel_Real", "Forca_Total"], ascending=[False, False])
+
+acima_9 = filtrar_sem_sobreposicao(acima_cand, min_dist=45)
+abaixo_9 = filtrar_sem_sobreposicao(abaixo_cand, min_dist=45)
 
 grade_18_niveis = pd.concat([acima_9, abaixo_9]).sort_values("Nivel_Real", ascending=False)
 max_forca = max(grade_18_niveis["Forca_Total"].max(), 0.001) if not grade_18_niveis.empty else 1.0
