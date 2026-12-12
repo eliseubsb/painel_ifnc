@@ -373,7 +373,7 @@ st.dataframe(
 
 st.write("")
 st.markdown("### 📅 GRADE DE VENCIMENTOS SEMANAIS POR ATIVO (1ª SEMANA A SEMANAS SEGUINTES)")
-st.caption("Visualizacao isolada por ativo (nao interfere nos graficos nem nos indicadores do Profit).")
+st.caption("Visualizacao isolada por ativo com pontuacao exata no IFNC para os maiores strikes de cada semana.")
 
 def rotulo_semana(dte_val):
     if dte_val <= 5:
@@ -389,7 +389,6 @@ def rotulo_semana(dte_val):
     else:
         return "Semanas Seguintes (>35d)"
 
-# Garante que mesmo no modo sintetico aparecam as 5 faixas semanais para visualizacao completa
 df_vis_sem = df_raw[df_raw["Ativo"].isin(ativos)].copy()
 
 cols_grade = st.columns(2)
@@ -402,8 +401,8 @@ for idx_at, ativo_nome in enumerate(lista_ativos_ord):
 
     spot_a = float(sub_at["Spot"].iloc[0])
     sub_at["Semana"] = sub_at["DTE"].apply(rotulo_semana)
+    sub_at["Strike_Exato_R$"] = (spot_a * (1 + sub_at["Faixa_Spot_%"] / 100.0)).round(2)
 
-    # Ordena cronologicamente pelos DTEs reais de cada semana
     ordem_semanas = (
         sub_at.groupby("Semana")["DTE"]
         .min()
@@ -421,19 +420,17 @@ for idx_at, ativo_nome in enumerate(lista_ativos_ord):
         sub_p = sub_s[sub_s["Tipo"] == "Put"]
 
         if not sub_c.empty:
-            grp_c = sub_c.groupby("Faixa_Limpa_%")["GEX_OI"].sum()
-            pct_cw = float(grp_c.idxmax())
-            strike_cw = spot_a * (1 + pct_cw / 100.0)
-            ifnc_cw = int(round(ifnc_ref * (1 + pct_cw / 100.0)))
+            grp_c = sub_c.groupby("Strike_Exato_R$")["GEX_OI"].sum()
+            strike_cw = float(grp_c.idxmax())
+            ifnc_cw = int(round(ifnc_ref * (strike_cw / spot_a)))
             oi_c = int(sub_c["OI"].sum())
         else:
             strike_cw, ifnc_cw, oi_c = spot_a, int(ifnc_ref), 0
 
         if not sub_p.empty:
-            grp_p = sub_p.groupby("Faixa_Limpa_%")["GEX_OI"].sum()
-            pct_pw = float(grp_p.idxmin())
-            strike_pw = spot_a * (1 + pct_pw / 100.0)
-            ifnc_pw = int(round(ifnc_ref * (1 + pct_pw / 100.0)))
+            grp_p = sub_p.groupby("Strike_Exato_R$")["GEX_OI"].sum()
+            strike_pw = float(grp_p.idxmin())
+            ifnc_pw = int(round(ifnc_ref * (strike_pw / spot_a)))
             oi_p = int(sub_p["OI"].sum())
         else:
             strike_pw, ifnc_pw, oi_p = spot_a, int(ifnc_ref), 0
@@ -468,6 +465,7 @@ for idx_at, ativo_nome in enumerate(lista_ativos_ord):
             use_container_width=True,
             hide_index=True
         )
+
 st.write("")
 st.markdown("### 🔍 RAIO-X COMPLETO POR STRIKE E SEMANA (TODAS AS REGIOES DE CADA ACAO)")
 st.caption("Selecione uma semana abaixo para abrir a escada completa de strikes (Call, Put, OI, GEX e IV) com a pontuacao exata no IFNC para cada acao.")
