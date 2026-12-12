@@ -346,7 +346,7 @@ fig_mom.update_layout(
 st.plotly_chart(fig_mom, use_container_width=True)
 
 st.write("")
-st.markdown("### 🏦 MATRIZ DETALHADA POR ATIVO DO IFNC (OI • GEX • VOL • CALL • PUT + PONTOS EXATOS)")
+st.markdown("### 🏦 MATRIZ DETALHADA POR ATIVO DO IFNC (OI • GEX • VOL • CALL • PUT + FLUXO)")
 
 df_mat = df.copy()
 df_mat["Strike_Exato_R$"] = (df_mat["Spot"] * (1 + df_mat["Faixa_Spot_%"] / 100.0)).round(2)
@@ -377,9 +377,23 @@ for ativo_nome in sorted(df_mat["Ativo"].unique()):
     else:
         put_r, put_ifnc, oi_p, vol_p = spot_a, int(ifnc_ref), 0, 0
 
+    oi_tot = max(oi_c + oi_p, 1)
+    vol_tot = vol_c + vol_p
+    ratio_vo = vol_tot / oi_tot
+
+    if ratio_vo > 0.85 and vol_c > vol_p:
+        status_at = "🟢 Abertura Call (Alta)"
+    elif ratio_vo > 0.85 and vol_p >= vol_c:
+        status_at = "🔴 Abertura Put (Baixa)"
+    elif ratio_vo <= 0.45:
+        status_at = "🔵 Muro Passivo (Defesa)"
+    else:
+        status_at = "🟡 Realizacao / Giro"
+
     linhas_matriz.append({
         "Ativo": ativo_nome,
         "Spot": spot_a,
+        "Status_Fluxo": status_at,
         "Call_R$": call_r,
         "Call_IFNC": call_ifnc,
         "Put_R$": put_r,
@@ -415,7 +429,6 @@ st.dataframe(
     use_container_width=True,
     hide_index=True
 )
-
 
 st.write("")
 st.markdown("### 📅 GRADE DE VENCIMENTOS SEMANAIS POR ATIVO (1ª SEMANA A SEMANAS SEGUINTES)")
@@ -513,8 +526,8 @@ for idx_at, ativo_nome in enumerate(lista_ativos_ord):
         )
 
 st.write("")
-st.markdown("### 🔍 RAIO-X COMPLETO POR STRIKE E SEMANA (TODAS AS REGIOES DE CADA ACAO)")
-st.caption("Selecione uma semana abaixo para abrir a escada completa de strikes (Call, Put, OI, GEX e IV) com a pontuacao exata no IFNC para cada acao.")
+st.markdown("### 🔍 RAIO-X COMPLETO POR STRIKE E SEMANA (TODAS AS REGIOES + STATUS DO FLUXO)")
+st.caption("Identifica automaticamente onde ha abertura de posicao nova vs. realizacao de lucro/defesa em cada strike da semana.")
 
 df_det = df_raw[df_raw["Ativo"].isin(ativos)].copy()
 df_det["Semana"] = df_det["DTE"].apply(rotulo_semana)
@@ -534,6 +547,21 @@ semana_det_escolhida = st.selectbox(
     key="sb_semana_detalhada"
 )
 
+def classificar_fluxo_strike(row_s, spot_val):
+    oi_t = row_s["OI_Call"] + row_s["OI_Put"]
+    vol_t = row_s["Vol_Total"]
+    if oi_t == 0:
+        return "⚪ Sem Liquidez"
+    ratio = vol_t / oi_t
+    dist_abs = abs((row_s["Strike_R$"] / spot_val) - 1.0) * 100.0
+    if ratio >= 1.1 and dist_abs <= 2.0:
+        return "🟢 Abertura Nova (Impulso)"
+    elif ratio >= 0.9 and dist_abs > 2.0:
+        return "🟡 Realizacao / Exaustao"
+    elif ratio < 0.45 and oi_t > 0:
+        return "🔵 Muro Passivo (Defesa)"
+    return "⚪ Fluxo Regular"
+
 cols_det = st.columns(2)
 for idx_d, ativo_nome in enumerate(sorted(ativos)):
     sub_d = df_det[(df_det["Ativo"] == ativo_nome) & (df_det["Semana"] == semana_det_escolhida)].copy()
@@ -543,7 +571,6 @@ for idx_d, ativo_nome in enumerate(sorted(ativos)):
     spot_a = float(sub_d["Spot"].iloc[0])
     dte_s = int(sub_d["DTE"].min())
 
-    # Usa o strike real (Faixa_Spot_% exata sem arredondar para 1%) e calcula o ponto unico no IFNC
     sub_d["Strike_R$"] = (spot_a * (1 + sub_d["Faixa_Spot_%"] / 100.0)).round(2)
     sub_d["Pontos_IFNC_Exato"] = (ifnc_ref * (sub_d["Strike_R$"] / spot_a)).round(0).astype(int)
 
@@ -562,12 +589,13 @@ for idx_d, ativo_nome in enumerate(sorted(ativos)):
     grade_full = calls_d.join(puts_d, how="outer").join(iv_d).fillna(0).reset_index()
     grade_full["Net_GEX"] = grade_full["GEX_Call"] + grade_full["GEX_Put"]
     grade_full["Vol_Total"] = grade_full["Vol_Call"] + grade_full["Vol_Put"]
+    grade_full["Status_Fluxo"] = grade_full.apply(lambda r: classificar_fluxo_strike(r, spot_a), axis=1)
     grade_full = grade_full.sort_values("Strike_R$", ascending=False)
 
     with cols_det[idx_d % 2]:
         st.markdown(f"**🔎 {ativo_nome} (Todos os Strikes)** — Spot: `R$ {spot_a:.2f}` | `{semana_det_escolhida} ({dte_s}d)`")
         st.dataframe(
-            grade_full[["Strike_R$", "Pontos_IFNC_Exato", "OI_Call", "OI_Put", "GEX_Call", "GEX_Put", "Net_GEX", "Vol_Total", "IV_%"]].style.format({
+            grade_full[["Strike_R$", "Pontos_IFNC_Exato", "Status_Fluxo", "OI_Call", "OI_Put", "GEX_Call", "GEX_Put", "Net_GEX", "Vol_Total", "IV_%"]].style.format({
                 "Strike_R$": "R$ {:.2f}",
                 "Pontos_IFNC_Exato": "{:,.0f}",
                 "OI_Call": "{:,.0f}",
@@ -582,7 +610,6 @@ for idx_d, ativo_nome in enumerate(sorted(ativos)):
             hide_index=True,
             height=300
         )
-
 
 
 st.write("")
