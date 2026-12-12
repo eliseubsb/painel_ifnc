@@ -346,18 +346,63 @@ fig_mom.update_layout(
 st.plotly_chart(fig_mom, use_container_width=True)
 
 st.write("")
-st.markdown("### 🏦 MATRIZ DETALHADA POR ATIVO DO IFNC (OI • GEX • VOL • CALL • PUT)")
+st.markdown("### 🏦 MATRIZ DETALHADA POR ATIVO DO IFNC (OI • GEX • VOL • CALL • PUT + PONTOS EXATOS)")
 
-calls_at = df[df["Tipo"] == "Call"].groupby("Ativo").agg(OI_Call=("OI", "sum"), Vol_Call=("Vol", "sum"), GEX_Call=("GEX_OI", "sum"))
-puts_at = df[df["Tipo"] == "Put"].groupby("Ativo").agg(OI_Put=("OI", "sum"), Vol_Put=("Vol", "sum"), GEX_Put=("GEX_OI", "sum"))
-base_at = df.groupby("Ativo").agg(Spot=("Spot", "first"), Net_GEX=("GEX_OI", "sum"), Net_DEX=("DEX_OI", "sum"), IV_Media=("IV_%", "mean"))
+df_mat = df.copy()
+df_mat["Strike_Exato_R$"] = (df_mat["Spot"] * (1 + df_mat["Faixa_Spot_%"] / 100.0)).round(2)
 
-tabela_ativos = base_at.join(calls_at).join(puts_at).fillna(0).reset_index()
-tabela_ativos["PCR_OI"] = (tabela_ativos["OI_Put"] / tabela_ativos["OI_Call"].replace(0, 1)).round(2)
+linhas_matriz = list()
+for ativo_nome in sorted(df_mat["Ativo"].unique()):
+    sub = df_mat[df_mat["Ativo"] == ativo_nome]
+    spot_a = float(sub["Spot"].iloc[0])
+
+    sub_c = sub[sub["Tipo"] == "Call"]
+    sub_p = sub[sub["Tipo"] == "Put"]
+
+    if not sub_c.empty:
+        grp_c = sub_c.groupby("Strike_Exato_R$")["GEX_OI"].sum()
+        call_r = float(grp_c.idxmax())
+        call_ifnc = int(round(ifnc_ref * (call_r / spot_a)))
+        oi_c = int(sub_c["OI"].sum())
+        vol_c = int(sub_c["Vol"].sum())
+    else:
+        call_r, call_ifnc, oi_c, vol_c = spot_a, int(ifnc_ref), 0, 0
+
+    if not sub_p.empty:
+        grp_p = sub_p.groupby("Strike_Exato_R$")["GEX_OI"].sum()
+        put_r = float(grp_p.idxmin())
+        put_ifnc = int(round(ifnc_ref * (put_r / spot_a)))
+        oi_p = int(sub_p["OI"].sum())
+        vol_p = int(sub_p["Vol"].sum())
+    else:
+        put_r, put_ifnc, oi_p, vol_p = spot_a, int(ifnc_ref), 0, 0
+
+    linhas_matriz.append({
+        "Ativo": ativo_nome,
+        "Spot": spot_a,
+        "Call_R$": call_r,
+        "Call_IFNC": call_ifnc,
+        "Put_R$": put_r,
+        "Put_IFNC": put_ifnc,
+        "OI_Call": oi_c,
+        "OI_Put": oi_p,
+        "PCR_OI": round(oi_p / max(oi_c, 1), 2),
+        "Vol_Call": vol_c,
+        "Vol_Put": vol_p,
+        "Net_GEX": float(sub["GEX_OI"].sum()),
+        "Net_DEX": float(sub["DEX_OI"].sum()),
+        "IV_Media": float(sub["IV_%"].mean())
+    })
+
+tabela_ativos = pd.DataFrame(linhas_matriz)
 
 st.dataframe(
-    tabela_ativos[["Ativo", "Spot", "OI_Call", "OI_Put", "PCR_OI", "Vol_Call", "Vol_Put", "Net_GEX", "Net_DEX", "IV_Media"]].style.format({
+    tabela_ativos.style.format({
         "Spot": "R$ {:.2f}",
+        "Call_R$": "R$ {:.2f}",
+        "Call_IFNC": "{:,.0f} pts",
+        "Put_R$": "R$ {:.2f}",
+        "Put_IFNC": "{:,.0f} pts",
         "OI_Call": "{:,.0f}",
         "OI_Put": "{:,.0f}",
         "PCR_OI": "{:.2f}",
@@ -370,6 +415,7 @@ st.dataframe(
     use_container_width=True,
     hide_index=True
 )
+
 
 st.write("")
 st.markdown("### 📅 GRADE DE VENCIMENTOS SEMANAIS POR ATIVO (1ª SEMANA A SEMANAS SEGUINTES)")
