@@ -875,8 +875,8 @@ with c_virada:
     </div>""".replace(",", "."), unsafe_allow_html=True)
 
 st.write("")
-st.markdown("### 📟 GERADOR DE INDICADOR PARA O PROFIT PRO (9 NIVEIS ACIMA + 9 NIVEIS ABAIXO DO SPOT)")
-st.caption("Exporta todas as 9 faixas acima e 9 faixas abaixo do preco atual com espessura proporcional ao volume e os valores somados escritos na linha.")
+st.markdown("### 📟 GERADOR DE INDICADOR PARA O PROFIT PRO (9 NIVEIS REAIS ACIMA + 9 ABAIXO)")
+st.caption("Plota nas pontuacoes reais dos strikes das acoes (ex: 16.581, 16.685), sem arredondar de 100 em 100.")
 
 col_p1, col_p2 = st.columns((1, 2))
 with col_p1:
@@ -887,7 +887,6 @@ fator_conv = (win_atual / ifnc_ref) if converter_win else 1.0
 prefixo_idx = "WIN" if converter_win else "IFNC"
 regime_str = "LONG GAMMA (REJEICAO)" if net_gex >= 0 else "SHORT GAMMA (ACELERACAO)"
 
-# Usa a base consolidada do grafico ou monta com faixa ampla (-10% a +10%) para garantir 9 niveis acima e 9 abaixo
 df_tmp = df_raw[df_raw["Ativo"].isin(ativos)].copy()
 if "ativo_mapa" in locals() and ativo_mapa != "TODOS OS ATIVOS SOMADOS (IFNC Consolidado)":
     df_tmp = df_tmp[df_tmp["Ativo"] == ativo_mapa]
@@ -895,44 +894,43 @@ if "semana_mapa" in locals() and semana_mapa != "Todos os Vencimentos":
     df_tmp["Semana"] = df_tmp["DTE"].apply(rotulo_semana)
     df_tmp = df_tmp[df_tmp["Semana"] == semana_mapa]
 
+# Calcula a pontuacao real de cada strike individualmente (sem arredondamento de 100 em 100)
 df_tmp["Strike_R$"] = (df_tmp["Spot"] * (1 + df_tmp["Faixa_Spot_%"] / 100.0)).round(2)
-df_tmp["Pontos_IFNC_Exato"] = ifnc_ref * (df_tmp["Strike_R$"] / df_tmp["Spot"])
-df_tmp["Nivel_IFNC_100"] = (df_tmp["Pontos_IFNC_Exato"] / 100.0).round(0).astype(int) * 100
+df_tmp["Nivel_Real"] = (ifnc_ref * (df_tmp["Strike_R$"] / df_tmp["Spot"])).round(0).astype(int)
 df_tmp["Vol_Positivo"] = np.where(df_tmp["Tipo"] == "Call", df_tmp["Vol"], 0)
 df_tmp["Vol_Negativo"] = np.where(df_tmp["Tipo"] == "Put", -df_tmp["Vol"], 0)
 
-df_export = df_tmp.groupby("Nivel_IFNC_100").agg(
+df_export = df_tmp.groupby("Nivel_Real").agg(
     DEX_OI=("DEX_OI", "sum"),
     GEX_OI=("GEX_OI", "sum"),
     Vol_Pos=("Vol_Positivo", "sum"),
     Vol_Neg=("Vol_Negativo", "sum")
-).reset_index().sort_values("Nivel_IFNC_100")
+).reset_index().sort_values("Nivel_Real")
 
 df_export["Forca_Total"] = df_export["GEX_OI"].abs() * 10 + df_export["DEX_OI"].abs() + (df_export["Vol_Pos"] + df_export["Vol_Neg"].abs()) / 100000.0
 
-# Pega exatamente os 9 niveis imediatamente acima e os 9 niveis imediatamente abaixo do Spot atual
-nivel_spot_100 = int(round(ifnc_ref / 100.0)) * 100
-acima_9 = df_export[df_export["Nivel_IFNC_100"] > nivel_spot_100].sort_values("Nivel_IFNC_100", ascending=True).head(9)
-abaixo_9 = df_export[df_export["Nivel_IFNC_100"] < nivel_spot_100].sort_values("Nivel_IFNC_100", ascending=False).head(9)
+spot_int = int(round(ifnc_ref))
+acima_9 = df_export[df_export["Nivel_Real"] > spot_int].sort_values("Nivel_Real", ascending=True).head(9)
+abaixo_9 = df_export[df_export["Nivel_Real"] < spot_int].sort_values("Nivel_Real", ascending=False).head(9)
 
-grade_18_niveis = pd.concat([acima_9, abaixo_9]).sort_values("Nivel_IFNC_100", ascending=False)
+grade_18_niveis = pd.concat([acima_9, abaixo_9]).sort_values("Nivel_Real", ascending=False)
 max_forca = max(grade_18_niveis["Forca_Total"].max(), 0.001) if not grade_18_niveis.empty else 1.0
 
 linhas_profit_ntsl = ""
 for _, row_p in grade_18_niveis.iterrows():
-    nivel_pt = int(round(row_p["Nivel_IFNC_100"] * fator_conv))
+    nivel_pt = int(round(row_p["Nivel_Real"] * fator_conv))
     gex_v = float(row_p["GEX_OI"])
     dex_v = float(row_p["DEX_OI"])
     vp_k = int(round(row_p["Vol_Pos"] / 1000.0))
     vn_k = int(round(abs(row_p["Vol_Neg"]) / 1000.0))
 
-    if nivel_pt == int(round(cw_pts * fator_conv)):
+    if abs(nivel_pt - int(round(cw_pts * fator_conv))) <= 25:
         tag = "CALL WALL"
         cor_ntsl = "clLime"
-    elif nivel_pt == int(round(pw_pts * fator_conv)):
+    elif abs(nivel_pt - int(round(pw_pts * fator_conv))) <= 25:
         tag = "PUT WALL"
         cor_ntsl = "clRed"
-    elif nivel_pt == int(round(gf_pts * fator_conv)):
+    elif abs(nivel_pt - int(round(gf_pts * fator_conv))) <= 25:
         tag = "GAMMA FLIP"
         cor_ntsl = "clAqua"
     elif gex_v >= 0:
@@ -946,20 +944,19 @@ for _, row_p in grade_18_niveis.iterrows():
     estilo = 0 if espessura >= 3 else 1
 
     rotulo_completo = f"{nivel_pt} | {tag} | GEX:{gex_v:+.2f}M | DEX:{dex_v:+.2f}M | Vol:+{vp_k}k/-{vn_k}k"
-    linhas_profit_ntsl += f'    HorizontalLineCustom({nivel_pt}, {cor_ntsl}, {espessura}, {estilo}, "{rotulo_completo}", 8, tpTopRight, 0, 0, 0, 900, 1900);\n'
+    linhas_profit_ntsl += f'    HorizontalLineCustom({nivel_pt}.0, {cor_ntsl}, {espessura}, {estilo}, "{rotulo_completo}", 8, tpTopRight, 0, 0, 0, 900, 1900);\n'
 
 p_spot_plot = int(round(ifnc_ref * fator_conv))
 
 codigo_ntsl = f"""// =========================================================================
-// TERMINAL GAMMA {prefixo_idx} - 9 NIVEIS ACIMA + 9 ABAIXO DO SPOT (PROFIT)
+// TERMINAL GAMMA {prefixo_idx} - 9 NIVEIS REAIS ACIMA + 9 ABAIXO (PROFIT)
 // Regime: {regime_str} | GEX Liq Total: R$ {net_gex:,.1f}M
 // =========================================================================
 var
   linesDrawn : boolean;
 
 begin
-  // Linha central de referencia (Spot IFNC)
-  Plot({p_spot_plot});
+  Plot({p_spot_plot}.0);
   SetPlotColor(1, clAqua);
   SetPlotWidth(1, 2);
 
@@ -971,3 +968,9 @@ end;"""
 
 with col_p2:
     st.code(codigo_ntsl, language="text")
+    st.download_button(
+        label="📥 Baixar Codigo Limpo para o Profit (.txt)",
+        data=codigo_ntsl,
+        file_name=f"Indicador_{prefixo_idx}_Profit.txt",
+        mime="text/plain"
+    )
