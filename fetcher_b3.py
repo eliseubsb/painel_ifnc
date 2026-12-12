@@ -1,8 +1,11 @@
 import io
 import zipfile
 import datetime
+import urllib3
 import requests
 import pandas as pd
+
+urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 ARQUIVO_SAIDA = "cadeia_ifnc_b3.parquet"
 
@@ -16,17 +19,21 @@ ATIVOS_IFNC = {
 }
 
 def baixar_cotahist_recente():
-    headers = {"User-Agent": "Mozilla/5.0"}
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+        "Accept": "*/*"
+    }
     hoje = datetime.date.today()
 
-    for dias_atras in range(0, 7):
+    for dias_atras in range(0, 8):
         data_alvo = hoje - datetime.timedelta(days=dias_atras)
         if data_alvo.weekday() >= 5:
             continue
         data_str = data_alvo.strftime("%d%m%Y")
         url = f"https://bmfbovespa.com.br{data_str}.ZIP"
         try:
-            resp = requests.get(url, headers=headers, timeout=25)
+            resp = requests.get(url, headers=headers, timeout=30, verify=False)
+            print(f"Testando {data_str}: Status {resp.status_code} | Tamanho {len(resp.content)}")
             if resp.status_code == 200 and len(resp.content) > 10000:
                 print(f"Arquivo encontrado: COTAHIST_D{data_str}.ZIP")
                 return resp.content, data_alvo
