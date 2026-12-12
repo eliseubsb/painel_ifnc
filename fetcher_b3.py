@@ -19,16 +19,23 @@ ATIVOS_IFNC = {
 }
 
 def tentar_cotahist_b3():
-    headers = {"User-Agent": "Mozilla/5.0"}
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+        "Accept": "application/zip, application/octet-stream, */*"
+    }
     hoje = datetime.date.today()
+    base_b3 = "https://bmfbovespa.com.br"
+    pasta_b3 = "/InstDados/SerHist/COTAHIST_D"
+
     for dias_atras in range(0, 8):
         data_alvo = hoje - datetime.timedelta(days=dias_atras)
         if data_alvo.weekday() >= 5:
             continue
         data_str = data_alvo.strftime("%d%m%Y")
-        url = f"https://bmfbovespa.com.br{data_str}.ZIP"
+        url = base_b3 + pasta_b3 + data_str + ".ZIP"
         try:
-            resp = requests.get(url, headers=headers, timeout=20, verify=False)
+            resp = requests.get(url, headers=headers, timeout=25, verify=False)
+            print(f"B3 {data_str} -> Status: {resp.status_code} | Bytes: {len(resp.content)}")
             if resp.status_code == 200 and len(resp.content) > 10000:
                 registros, spots = [], {}
                 with zipfile.ZipFile(io.BytesIO(resp.content)) as z:
@@ -43,8 +50,10 @@ def tentar_cotahist_b3():
                     vol_contratos = int(linha[152:170])
                     strike = int(linha[188:201]) / 100.0
                     vencimento = linha[202:210].strip()
+
                     if tp_merc == "010" and ticker in ATIVOS_IFNC.values():
                         spots[ticker] = preco_fech
+
                     prefixo = ticker[:4]
                     if tp_merc in ("070", "080") and prefixo in ATIVOS_IFNC and vol_contratos > 0:
                         registros.append({
@@ -64,16 +73,21 @@ def tentar_cotahist_b3():
                     df["Data_Ref"] = str(data_alvo)
                     return df
         except Exception as e:
-            print(f"COTAHIST {data_str} indisponivel: {e}")
+            print(f"Falha B3 {data_str}: {e}")
     return pd.DataFrame()
 
 def tentar_opcoes_net():
     headers = {"User-Agent": "Mozilla/5.0"}
+    base_op = "https://opcoes.net.br"
+    rota_op = "/listaopcoes/completa?idAcao="
+    sufixo_op = "&listarVencimentos=true&cotacoes=true"
     registros = []
+
     for ativo in ATIVOS_IFNC.values():
         try:
-            url = f"https://opcoes.net.br{ativo}&listarVencimentos=true&cotacoes=true"
+            url = base_op + rota_op + ativo + sufixo_op
             r = requests.get(url, headers=headers, timeout=20, verify=False)
+            print(f"OpcoesNet {ativo} -> Status: {r.status_code}")
             if r.status_code != 200:
                 continue
             dados = r.json().get("data", {})
@@ -81,9 +95,8 @@ def tentar_opcoes_net():
             if spot <= 0:
                 continue
             for item in dados.get("opcoes", []):
-                # Formato padrao da grade opcoes.net.br
                 ticker = item[0]
-                tipo = "Call" if item[1] == "CALL" else "Put"
+                tipo = "Call" if str(item[1]).upper() == "CALL" else "Put"
                 venc_str = item[2]
                 strike = float(item[3])
                 premio = float(item[4]) if item[4] else 0.05
@@ -102,7 +115,8 @@ def tentar_opcoes_net():
                         "Spot_Fech": spot
                     })
         except Exception as e:
-            print(f"Fallback {ativo} falhou: {e}")
+            print(f"Fallback {ativo} erro: {e}")
+
     df = pd.DataFrame(registros)
     if not df.empty:
         df["Data_Ref"] = str(datetime.date.today())
@@ -111,11 +125,11 @@ def tentar_opcoes_net():
 if __name__ == "__main__":
     df_final = tentar_cotahist_b3()
     if df_final.empty:
-        print("Tentando grade aberta opcoes.net.br...")
+        print("Tentando grade aberta OpcoesNet...")
         df_final = tentar_opcoes_net()
 
     if not df_final.empty:
         df_final.to_parquet(ARQUIVO_SAIDA, index=False)
-        print(f"SUCESSO: {len(df_final)} opcoes reais salvas em {ARQUIVO_SAIDA}!")
+        print(f"SUCESSO: {len(df_final)} series reais salvas em {ARQUIVO_SAIDA}!")
     else:
         print("ERRO: Nenhuma fonte retornou dados.")
