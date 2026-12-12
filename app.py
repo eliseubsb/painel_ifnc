@@ -344,138 +344,6 @@ fig_mom.update_layout(
     margin=dict(l=15, r=15, t=35, b=20)
 )
 st.plotly_chart(fig_mom, use_container_width=True)
-st.write("")
-st.markdown("### 📊 MAPA VISUAL CONSOLIDADO DAS TABELAS NO PRECO DO IFNC (SOMA DE TODOS OS ATIVOS)")
-st.caption("Agrupa e soma o volume positivo e negativo de todas as acoes na mesma faixa de pontuacao do IFNC para a semana selecionada.")
-
-col_sel1, col_sel2 = st.columns(2)
-with col_sel1:
-    opcoes_ativo_mv = ["TODOS OS ATIVOS SOMADOS (IFNC Consolidado)"] + sorted(ativos)
-    ativo_mapa = st.selectbox(
-        "Escopo dos Ativos:",
-        opcoes_ativo_mv,
-        index=0,
-        key="sb_ativo_mapa_visual"
-    )
-with col_sel2:
-    semanas_mapa_opcoes = ["Todos os Vencimentos"] + semanas_det_disp
-    semana_mapa = st.selectbox(
-        "Escolha o Vencimento Semanal:",
-        semanas_mapa_opcoes,
-        index=1 if len(semanas_mapa_opcoes) > 1 else 0,
-        key="sb_semana_mapa_visual"
-    )
-
-df_mv = df_det[df_det["Ativo"].isin(ativos)].copy()
-if ativo_mapa != "TODOS OS ATIVOS SOMADOS (IFNC Consolidado)":
-    df_mv = df_mv[df_mv["Ativo"] == ativo_mapa]
-
-if semana_mapa != "Todos os Vencimentos":
-    df_mv = df_mv[df_mv["Semana"] == semana_mapa]
-
-if df_mv.empty:
-    st.info("Sem dados disponiveis para essa combinacao.")
-else:
-    # Converte cada strike de cada acao para a pontuacao exata no IFNC e agrupa em degraus de 100 pts para somar os bancos
-    df_mv["Strike_R$"] = (df_mv["Spot"] * (1 + df_mv["Faixa_Spot_%"] / 100.0)).round(2)
-    df_mv["Pontos_IFNC_Exato"] = df_mv["Spot"] * 0 + ifnc_ref * (df_mv["Strike_R$"] / df_mv["Spot"])
-    df_mv["Nivel_IFNC_100"] = (df_mv["Pontos_IFNC_Exato"] / 100.0).round(0).astype(int) * 100
-
-    # Filtra a faixa relevante ao redor do Spot (-6% a +6%)
-    lim_inf_mv = ifnc_ref * 0.94
-    lim_sup_mv = ifnc_ref * 1.06
-    df_mv = df_mv[df_mv["Nivel_IFNC_100"].between(lim_inf_mv, lim_sup_mv)]
-
-    # Separa Volume Positivo (Calls / Comprador) e Volume Negativo (Puts / Vendedor) em cada nivel
-    df_mv["Vol_Positivo"] = np.where(df_mv["Tipo"] == "Call", df_mv["Vol"], 0)
-    df_mv["Vol_Negativo"] = np.where(df_mv["Tipo"] == "Put", -df_mv["Vol"], 0)
-    df_mv["OI_Positivo"] = np.where(df_mv["Tipo"] == "Call", df_mv["OI"], 0)
-    df_mv["OI_Negativo"] = np.where(df_mv["Tipo"] == "Put", -df_mv["OI"], 0)
-
-    grp_mv = df_mv.groupby("Nivel_IFNC_100").agg(
-        DEX_OI=("DEX_OI", "sum"), DEX_Vol=("DEX_Vol", "sum"),
-        GEX_OI=("GEX_OI", "sum"), GEX_Vol=("GEX_Vol", "sum"),
-        Vol_Pos=("Vol_Positivo", "sum"), Vol_Neg=("Vol_Negativo", "sum"),
-        OI_Pos=("OI_Positivo", "sum"), OI_Neg=("OI_Negativo", "sum")
-    ).reset_index().sort_values("Nivel_IFNC_100")
-
-    y_labels_mv = [f"{int(p):,} pts".replace(",", ".") for p in grp_mv["Nivel_IFNC_100"]]
-    spot_idx_mv = int(np.abs(grp_mv["Nivel_IFNC_100"] - ifnc_ref).argmin())
-    spot_txt_mv = f"SPOT: {int(ifnc_ref):,} pts".replace(",", ".")
-
-    layout_mv = dict(
-        paper_bgcolor="#090C10", plot_bgcolor="#0D1117",
-        font=dict(color="#F8FAFC", size=12),
-        barmode="overlay", showlegend=False, height=520,
-        xaxis=dict(gridcolor="#1C2128", zerolinecolor="#475569", tickfont=dict(size=11, color="#CBD5E1")),
-        yaxis=dict(gridcolor="#1C2128", type="category", tickfont=dict(size=12, color="#FFFFFF")),
-        margin=dict(l=75, r=15, t=45, b=25)
-    )
-
-    m_col1, m_col2, m_col3 = st.columns(3)
-
-    # 1. DELTA FLOW SOMADO (DEX)
-    with m_col1:
-        fig_mv_d = go.Figure()
-        c_d_oi = ["rgba(0, 230, 118, 0.28)" if v >= 0 else "rgba(255, 145, 0, 0.28)" for v in grp_mv["DEX_OI"]]
-        c_d_vol = ["#00E676" if v >= 0 else "#FF9100" for v in grp_mv["DEX_Vol"]]
-        fig_mv_d.add_trace(go.Bar(y=y_labels_mv, x=grp_mv["DEX_OI"], orientation="h", marker_color=c_d_oi, name="DEX OI"))
-        fig_mv_d.add_trace(go.Bar(y=y_labels_mv, x=grp_mv["DEX_Vol"], orientation="h", marker_color=c_d_vol, width=0.45, name="DEX Vol"))
-        fig_mv_d.add_hline(y=spot_idx_mv, line_dash="dash", line_color="#00E5FF", line_width=2, annotation_text=spot_txt_mv, annotation_font=dict(color="#00E5FF", size=11))
-        fig_mv_d.update_layout(title=dict(text="DELTA FLOW SOMADO (DEX)", font=dict(size=13, color="#FFFFFF")), **layout_mv)
-        st.plotly_chart(fig_mv_d, use_container_width=True)
-
-    # 2. GAMA SOMADO (GEX)
-    with m_col2:
-        fig_mv_g = go.Figure()
-        c_g_oi = ["rgba(170, 0, 255, 0.30)" if v >= 0 else "rgba(255, 145, 0, 0.30)" for v in grp_mv["GEX_OI"]]
-        c_g_vol = ["#AA00FF" if v >= 0 else "#FF9100" for v in grp_mv["GEX_Vol"]]
-        fig_mv_g.add_trace(go.Bar(y=y_labels_mv, x=grp_mv["GEX_OI"], orientation="h", marker_color=c_g_oi, name="GEX OI"))
-        fig_mv_g.add_trace(go.Bar(y=y_labels_mv, x=grp_mv["GEX_Vol"], orientation="h", marker_color=c_g_vol, width=0.45, name="GEX Vol"))
-        fig_mv_g.add_hline(y=spot_idx_mv, line_dash="dash", line_color="#00E5FF", line_width=2, annotation_text=spot_txt_mv, annotation_font=dict(color="#00E5FF", size=11))
-        fig_mv_g.update_layout(title=dict(text="EXPOSICAO GAMA SOMADA (GEX)", font=dict(size=13, color="#FFFFFF")), **layout_mv)
-        st.plotly_chart(fig_mv_g, use_container_width=True)
-
-    # 3. VOLUME POSITIVO (CALL) vs NEGATIVO (PUT) SOMADOS POR NIVEL
-    with m_col3:
-        fig_mv_oi = go.Figure()
-        fig_mv_oi.add_trace(go.Bar(y=y_labels_mv, x=grp_mv["OI_Pos"], orientation="h", marker_color="rgba(0, 230, 118, 0.25)", name="OI Call (+)"))
-        fig_mv_oi.add_trace(go.Bar(y=y_labels_mv, x=grp_mv["OI_Neg"], orientation="h", marker_color="rgba(255, 23, 68, 0.25)", name="OI Put (-)"))
-        fig_mv_oi.add_trace(go.Bar(y=y_labels_mv, x=grp_mv["Vol_Pos"], orientation="h", marker_color="#00E676", width=0.45, name="Vol Call (+)"))
-        fig_mv_oi.add_trace(go.Bar(y=y_labels_mv, x=grp_mv["Vol_Neg"], orientation="h", marker_color="#FF1744", width=0.45, name="Vol Put (-)"))
-        fig_mv_oi.add_hline(y=spot_idx_mv, line_dash="dash", line_color="#00E5FF", line_width=2, annotation_text=spot_txt_mv, annotation_font=dict(color="#00E5FF", size=11))
-        fig_mv_oi.update_layout(title=dict(text="VOLUME & OI: CALL (+) vs PUT (-)", font=dict(size=13, color="#FFFFFF")), **layout_mv)
-        st.plotly_chart(fig_mv_oi, use_container_width=True)
-
-    # Identifica os 3 niveis criticos somados para gerar a legenda de acao abaixo dos graficos
-    nivel_topo_pos = int(grp_mv.loc[grp_mv["GEX_OI"].idxmax(), "Nivel_IFNC_100"])
-    nivel_fundo_neg = int(grp_mv.loc[grp_mv["GEX_OI"].idxmin(), "Nivel_IFNC_100"])
-    grp_mv["Vol_Abs_Total"] = grp_mv["Vol_Pos"] + grp_mv["Vol_Neg"].abs()
-    nivel_maior_vol = int(grp_mv.loc[grp_mv["Vol_Abs_Total"].idxmax(), "Nivel_IFNC_100"])
-
-    leg1, leg2, leg3 = st.columns(3)
-    with leg1:
-        st.markdown(f"""<div class="legend-box" style="border: 1px solid #00E676;">
-        <b style="color:#00E676;">▲ SE O PRECO CHEGAR EM {nivel_topo_pos:,} PTS (BARREIRA POSITIVA)</b><br><br>
-        • <b>O que significa:</b> Soma maxima de <i>Long Gamma</i> e Calls dos bancos.<br>
-        • <b>Possivel acao:</b> Ao tocar <b>{nivel_topo_pos:,} pts</b>, os dealers vendem acoes para travar hedge, gerando <b>rejeicao / realizacao de lucro</b>. Busque sinais de exaustao para vendas curtas ou realize parciais de compra.<br>
-        • <b>Excecao:</b> Se romper com barra verde solida grande (Vol Call &gt; OI), entra em <i>Squeeze</i> de alta.
-        </div>""".replace(",", "."), unsafe_allow_html=True)
-
-    with leg2:
-        st.markdown(f"""<div class="legend-box" style="border: 1px solid #FF1744;">
-        <b style="color:#FF1744;">▼ SE O PRECO CHEGAR EM {nivel_fundo_neg:,} PTS (BARREIRA NEGATIVA)</b><br><br>
-        • <b>O que significa:</b> Maior concentracao somada de Puts e <i>Short Gamma</i> dos bancos.<br>
-        • <b>Possivel acao:</b> Se encostar em <b>{nivel_fundo_neg:,} pts</b> e deixar pavio inferior, indica <b>zeragem de Puts / recompra dos dealers</b> (gatilho de repique).<br>
-        • <b>Perigo:</b> Se perder <b>{nivel_fundo_neg:,} pts</b> com barra vermelha solida longa, o hedge vendedor acelera a queda.
-        </div>""".replace(",", "."), unsafe_allow_html=True)
-
-    with leg3:
-        st.markdown(f"""<div class="legend-box" style="border: 1px solid #FFD600;">
-        <b style="color:#FFD600;">⚡ MAIOR FLUXO ATIVO EM {nivel_maior_vol:,} PTS (VOL/OI)</b><br><br>
-        • <b>Como ler as barras:</b> Barra <b>translucida</b> = OI acumulado (Muro Passivo). Barra <b>solida</b> = Volume negociado na semana (Abertura Nova).<br>
-        • <b>Decisao em {nivel_maior_vol:,} pts:</b> E onde os bancos concentram a maior briga atual. Se a barra solida ultrapassar a translucida, opere <b>a favor do rompimento</b>; se for menor, opere <b>defesa na faixa</b>.
-        </div>""".replace(",", "."), unsafe_allow_html=True)
 
 st.write("")
 st.markdown("### 🏦 MATRIZ DETALHADA POR ATIVO DO IFNC (OI • GEX • VOL • CALL • PUT + FLUXO)")
@@ -787,6 +655,138 @@ for idx_d, ativo_nome in enumerate(sorted(ativos)):
             hide_index=True,
             height=300
         )
+st.write("")
+st.markdown("### 📊 MAPA VISUAL CONSOLIDADO DAS TABELAS NO PRECO DO IFNC (SOMA DE TODOS OS ATIVOS)")
+st.caption("Agrupa e soma o volume positivo e negativo de todas as acoes na mesma faixa de pontuacao do IFNC para a semana selecionada.")
+
+col_sel1, col_sel2 = st.columns(2)
+with col_sel1:
+    opcoes_ativo_mv = ["TODOS OS ATIVOS SOMADOS (IFNC Consolidado)"] + sorted(ativos)
+    ativo_mapa = st.selectbox(
+        "Escopo dos Ativos:",
+        opcoes_ativo_mv,
+        index=0,
+        key="sb_ativo_mapa_visual"
+    )
+with col_sel2:
+    semanas_mapa_opcoes = ["Todos os Vencimentos"] + semanas_det_disp
+    semana_mapa = st.selectbox(
+        "Escolha o Vencimento Semanal:",
+        semanas_mapa_opcoes,
+        index=1 if len(semanas_mapa_opcoes) > 1 else 0,
+        key="sb_semana_mapa_visual"
+    )
+
+df_mv = df_det[df_det["Ativo"].isin(ativos)].copy()
+if ativo_mapa != "TODOS OS ATIVOS SOMADOS (IFNC Consolidado)":
+    df_mv = df_mv[df_mv["Ativo"] == ativo_mapa]
+
+if semana_mapa != "Todos os Vencimentos":
+    df_mv = df_mv[df_mv["Semana"] == semana_mapa]
+
+if df_mv.empty:
+    st.info("Sem dados disponiveis para essa combinacao.")
+else:
+    # Converte cada strike de cada acao para a pontuacao exata no IFNC e agrupa em degraus de 100 pts para somar os bancos
+    df_mv["Strike_R$"] = (df_mv["Spot"] * (1 + df_mv["Faixa_Spot_%"] / 100.0)).round(2)
+    df_mv["Pontos_IFNC_Exato"] = df_mv["Spot"] * 0 + ifnc_ref * (df_mv["Strike_R$"] / df_mv["Spot"])
+    df_mv["Nivel_IFNC_100"] = (df_mv["Pontos_IFNC_Exato"] / 100.0).round(0).astype(int) * 100
+
+    # Filtra a faixa relevante ao redor do Spot (-6% a +6%)
+    lim_inf_mv = ifnc_ref * 0.94
+    lim_sup_mv = ifnc_ref * 1.06
+    df_mv = df_mv[df_mv["Nivel_IFNC_100"].between(lim_inf_mv, lim_sup_mv)]
+
+    # Separa Volume Positivo (Calls / Comprador) e Volume Negativo (Puts / Vendedor) em cada nivel
+    df_mv["Vol_Positivo"] = np.where(df_mv["Tipo"] == "Call", df_mv["Vol"], 0)
+    df_mv["Vol_Negativo"] = np.where(df_mv["Tipo"] == "Put", -df_mv["Vol"], 0)
+    df_mv["OI_Positivo"] = np.where(df_mv["Tipo"] == "Call", df_mv["OI"], 0)
+    df_mv["OI_Negativo"] = np.where(df_mv["Tipo"] == "Put", -df_mv["OI"], 0)
+
+    grp_mv = df_mv.groupby("Nivel_IFNC_100").agg(
+        DEX_OI=("DEX_OI", "sum"), DEX_Vol=("DEX_Vol", "sum"),
+        GEX_OI=("GEX_OI", "sum"), GEX_Vol=("GEX_Vol", "sum"),
+        Vol_Pos=("Vol_Positivo", "sum"), Vol_Neg=("Vol_Negativo", "sum"),
+        OI_Pos=("OI_Positivo", "sum"), OI_Neg=("OI_Negativo", "sum")
+    ).reset_index().sort_values("Nivel_IFNC_100")
+
+    y_labels_mv = [f"{int(p):,} pts".replace(",", ".") for p in grp_mv["Nivel_IFNC_100"]]
+    spot_idx_mv = int(np.abs(grp_mv["Nivel_IFNC_100"] - ifnc_ref).argmin())
+    spot_txt_mv = f"SPOT: {int(ifnc_ref):,} pts".replace(",", ".")
+
+    layout_mv = dict(
+        paper_bgcolor="#090C10", plot_bgcolor="#0D1117",
+        font=dict(color="#F8FAFC", size=12),
+        barmode="overlay", showlegend=False, height=520,
+        xaxis=dict(gridcolor="#1C2128", zerolinecolor="#475569", tickfont=dict(size=11, color="#CBD5E1")),
+        yaxis=dict(gridcolor="#1C2128", type="category", tickfont=dict(size=12, color="#FFFFFF")),
+        margin=dict(l=75, r=15, t=45, b=25)
+    )
+
+    m_col1, m_col2, m_col3 = st.columns(3)
+
+    # 1. DELTA FLOW SOMADO (DEX)
+    with m_col1:
+        fig_mv_d = go.Figure()
+        c_d_oi = ["rgba(0, 230, 118, 0.28)" if v >= 0 else "rgba(255, 145, 0, 0.28)" for v in grp_mv["DEX_OI"]]
+        c_d_vol = ["#00E676" if v >= 0 else "#FF9100" for v in grp_mv["DEX_Vol"]]
+        fig_mv_d.add_trace(go.Bar(y=y_labels_mv, x=grp_mv["DEX_OI"], orientation="h", marker_color=c_d_oi, name="DEX OI"))
+        fig_mv_d.add_trace(go.Bar(y=y_labels_mv, x=grp_mv["DEX_Vol"], orientation="h", marker_color=c_d_vol, width=0.45, name="DEX Vol"))
+        fig_mv_d.add_hline(y=spot_idx_mv, line_dash="dash", line_color="#00E5FF", line_width=2, annotation_text=spot_txt_mv, annotation_font=dict(color="#00E5FF", size=11))
+        fig_mv_d.update_layout(title=dict(text="DELTA FLOW SOMADO (DEX)", font=dict(size=13, color="#FFFFFF")), **layout_mv)
+        st.plotly_chart(fig_mv_d, use_container_width=True)
+
+    # 2. GAMA SOMADO (GEX)
+    with m_col2:
+        fig_mv_g = go.Figure()
+        c_g_oi = ["rgba(170, 0, 255, 0.30)" if v >= 0 else "rgba(255, 145, 0, 0.30)" for v in grp_mv["GEX_OI"]]
+        c_g_vol = ["#AA00FF" if v >= 0 else "#FF9100" for v in grp_mv["GEX_Vol"]]
+        fig_mv_g.add_trace(go.Bar(y=y_labels_mv, x=grp_mv["GEX_OI"], orientation="h", marker_color=c_g_oi, name="GEX OI"))
+        fig_mv_g.add_trace(go.Bar(y=y_labels_mv, x=grp_mv["GEX_Vol"], orientation="h", marker_color=c_g_vol, width=0.45, name="GEX Vol"))
+        fig_mv_g.add_hline(y=spot_idx_mv, line_dash="dash", line_color="#00E5FF", line_width=2, annotation_text=spot_txt_mv, annotation_font=dict(color="#00E5FF", size=11))
+        fig_mv_g.update_layout(title=dict(text="EXPOSICAO GAMA SOMADA (GEX)", font=dict(size=13, color="#FFFFFF")), **layout_mv)
+        st.plotly_chart(fig_mv_g, use_container_width=True)
+
+    # 3. VOLUME POSITIVO (CALL) vs NEGATIVO (PUT) SOMADOS POR NIVEL
+    with m_col3:
+        fig_mv_oi = go.Figure()
+        fig_mv_oi.add_trace(go.Bar(y=y_labels_mv, x=grp_mv["OI_Pos"], orientation="h", marker_color="rgba(0, 230, 118, 0.25)", name="OI Call (+)"))
+        fig_mv_oi.add_trace(go.Bar(y=y_labels_mv, x=grp_mv["OI_Neg"], orientation="h", marker_color="rgba(255, 23, 68, 0.25)", name="OI Put (-)"))
+        fig_mv_oi.add_trace(go.Bar(y=y_labels_mv, x=grp_mv["Vol_Pos"], orientation="h", marker_color="#00E676", width=0.45, name="Vol Call (+)"))
+        fig_mv_oi.add_trace(go.Bar(y=y_labels_mv, x=grp_mv["Vol_Neg"], orientation="h", marker_color="#FF1744", width=0.45, name="Vol Put (-)"))
+        fig_mv_oi.add_hline(y=spot_idx_mv, line_dash="dash", line_color="#00E5FF", line_width=2, annotation_text=spot_txt_mv, annotation_font=dict(color="#00E5FF", size=11))
+        fig_mv_oi.update_layout(title=dict(text="VOLUME & OI: CALL (+) vs PUT (-)", font=dict(size=13, color="#FFFFFF")), **layout_mv)
+        st.plotly_chart(fig_mv_oi, use_container_width=True)
+
+    # Identifica os 3 niveis criticos somados para gerar a legenda de acao abaixo dos graficos
+    nivel_topo_pos = int(grp_mv.loc[grp_mv["GEX_OI"].idxmax(), "Nivel_IFNC_100"])
+    nivel_fundo_neg = int(grp_mv.loc[grp_mv["GEX_OI"].idxmin(), "Nivel_IFNC_100"])
+    grp_mv["Vol_Abs_Total"] = grp_mv["Vol_Pos"] + grp_mv["Vol_Neg"].abs()
+    nivel_maior_vol = int(grp_mv.loc[grp_mv["Vol_Abs_Total"].idxmax(), "Nivel_IFNC_100"])
+
+    leg1, leg2, leg3 = st.columns(3)
+    with leg1:
+        st.markdown(f"""<div class="legend-box" style="border: 1px solid #00E676;">
+        <b style="color:#00E676;">▲ SE O PRECO CHEGAR EM {nivel_topo_pos:,} PTS (BARREIRA POSITIVA)</b><br><br>
+        • <b>O que significa:</b> Soma maxima de <i>Long Gamma</i> e Calls dos bancos.<br>
+        • <b>Possivel acao:</b> Ao tocar <b>{nivel_topo_pos:,} pts</b>, os dealers vendem acoes para travar hedge, gerando <b>rejeicao / realizacao de lucro</b>. Busque sinais de exaustao para vendas curtas ou realize parciais de compra.<br>
+        • <b>Excecao:</b> Se romper com barra verde solida grande (Vol Call &gt; OI), entra em <i>Squeeze</i> de alta.
+        </div>""".replace(",", "."), unsafe_allow_html=True)
+
+    with leg2:
+        st.markdown(f"""<div class="legend-box" style="border: 1px solid #FF1744;">
+        <b style="color:#FF1744;">▼ SE O PRECO CHEGAR EM {nivel_fundo_neg:,} PTS (BARREIRA NEGATIVA)</b><br><br>
+        • <b>O que significa:</b> Maior concentracao somada de Puts e <i>Short Gamma</i> dos bancos.<br>
+        • <b>Possivel acao:</b> Se encostar em <b>{nivel_fundo_neg:,} pts</b> e deixar pavio inferior, indica <b>zeragem de Puts / recompra dos dealers</b> (gatilho de repique).<br>
+        • <b>Perigo:</b> Se perder <b>{nivel_fundo_neg:,} pts</b> com barra vermelha solida longa, o hedge vendedor acelera a queda.
+        </div>""".replace(",", "."), unsafe_allow_html=True)
+
+    with leg3:
+        st.markdown(f"""<div class="legend-box" style="border: 1px solid #FFD600;">
+        <b style="color:#FFD600;">⚡ MAIOR FLUXO ATIVO EM {nivel_maior_vol:,} PTS (VOL/OI)</b><br><br>
+        • <b>Como ler as barras:</b> Barra <b>translucida</b> = OI acumulado (Muro Passivo). Barra <b>solida</b> = Volume negociado na semana (Abertura Nova).<br>
+        • <b>Decisao em {nivel_maior_vol:,} pts:</b> E onde os bancos concentram a maior briga atual. Se a barra solida ultrapassar a translucida, opere <b>a favor do rompimento</b>; se for menor, opere <b>defesa na faixa</b>.
+        </div>""".replace(",", "."), unsafe_allow_html=True)
 
 st.write("")
 st.markdown("### 📈 PROJECAO NO GRAFICO DO IFNC (ESCALA DE PRECO ESTILO PROFIT)")
