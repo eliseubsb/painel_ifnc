@@ -15,11 +15,15 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: pip install pandas numpy requests pyarrow
+      - run: pip install pandas numpy requests pyarrow urllib3
       - run: python fetcher_b3.py
       - run: |
-          git config --local user.email "bot@github.com"
-          git config --local user.name "Robo B3"
-          git add cadeia_ifnc_b3.parquet
-          git commit -m "Atualizacao diaria B3" || exit 0
-          git push
+          if [ -f "cadeia_ifnc_b3.parquet" ]; then
+            git config --local user.email "bot@github.com"
+            git config --local user.name "Robo B3"
+            git add cadeia_ifnc_b3.parquet
+            git commit -m "Atualizacao diaria B3" || exit 0
+            git push origin HEAD
+          else
+            echo "Aviso: Arquivo parquet nao foi gerado nesta execucao."
+          fi
