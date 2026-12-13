@@ -1,6 +1,7 @@
 import os
 import io
 import zipfile
+import requests
 import streamlit as st
 import pandas as pd
 import numpy as np
@@ -60,16 +61,41 @@ def calcular_gregas_completas(premio, S, K, T, r, tipo, iv_fallback):
     vanna = -pdf_d1 * (d2 / iv)
     return iv, delta, gamma, vanna
 
-@st.cache_data(ttl=300)
+@st.cache_data(ttl=180)
 def buscar_cotacoes():
     spots = {}
+    token_brapi = st.secrets.get("BRAPI_TOKEN", "").strip()
+    base_brapi = "/".join(["https://brapi.dev", "api", "quote"])
+
+    if token_brapi:
+        for ticker in ATIVOS_CONFIG.keys():
+            try:
+                r = requests.get(f"{base_brapi}/{ticker}?token={token_brapi}", timeout=5)
+                if r.status_code == 200:
+                    res = r.json().get("results", [])
+                    if res and float(res[0].get("regularMarketPrice") or 0) > 0:
+                        spots[ticker] = float(res[0]["regularMarketPrice"])
+            except Exception:
+                pass
+
     for ticker, cfg in ATIVOS_CONFIG.items():
-        try:
-            hist = yf.Ticker(cfg["yf"]).history(period="1d")
-            spots[ticker] = float(hist["Close"].iloc[-1]) if not hist.empty else cfg["spot_fb"]
-        except Exception:
-            spots[ticker] = cfg["spot_fb"]
+        if ticker not in spots:
+            try:
+                hist = yf.Ticker(cfg["yf"]).history(period="1d")
+                spots[ticker] = float(hist["Close"].iloc[-1]) if not hist.empty else cfg["spot_fb"]
+            except Exception:
+                spots[ticker] = cfg["spot_fb"]
+
     ifnc_pts = 15200.0
+    if token_brapi:
+        try:
+            r = requests.get(f"{base_brapi}/^IFNC?token={token_brapi}", timeout=5)
+            if r.status_code == 200:
+                res = r.json().get("results", [])
+                if res and float(res[0].get("regularMarketPrice") or 0) > 5000:
+                    return spots, float(res[0]["regularMarketPrice"])
+        except Exception:
+            pass
     try:
         hist_idx = yf.Ticker("^IFNC").history(period="1d")
         if not hist_idx.empty and float(hist_idx["Close"].iloc[-1]) > 5000:
